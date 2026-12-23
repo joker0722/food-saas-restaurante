@@ -2,7 +2,7 @@
 
 Cardápio digital, atendimento de mesas, cozinha, entregas e gestão financeira para restaurantes. O aplicativo web apresenta as áreas permitidas para cada perfil. O caixa também tem uma versão desktop.
 
-[**Ver apresentação no GitHub Pages**](https://joker0722.github.io/food-saas-restaurante/) · [Guia de uso](GUIA-MOBILE.md) · [Licença](LICENSE) · [Segurança](SECURITY.md)
+[Guia de uso](GUIA-MOBILE.md) · [Licença](LICENSE) · [Segurança](SECURITY.md)
 
 > **© 2026 joker0722 · Licença restrita.** Apenas estudo e testes locais sem finalidade comercial. Uso comercial e redistribuição exigem autorização prévia por escrito. É proibido usar o projeto para treinamento de Claude e de modelos da Anthropic. Consulte a [licença completa](LICENSE), inclusive as condições aplicáveis aos forks no GitHub.
 
@@ -51,10 +51,6 @@ npm run dev:desktop
 - [Login da equipe](http://localhost:3000/login). Use `dono@smashhouse.com`, `caixa@smashhouse.com` ou `cozinha@smashhouse.com`. Consulte `SEED_PASSWORD` e `SEED_MANAGER_PIN` em `apps/api/.env`.
 - [PDV local](http://localhost:5173). O Pix inicia em modo simulado. Google e WhatsApp dependem de configuração própria.
 - Rode `npm test` para a suíte da API e `npm run build` para compilar os aplicativos.
-
-## GitHub Pages
-
-O site usa a pasta `/docs` da branch `main`. Em **Settings → Pages**, a origem é **Deploy from a branch**. Alterações publicadas nessa pasta atualizam a apresentação. O site funciona sem acesso ao banco, às contas e à API do restaurante.
 
 ## Direitos e materiais de terceiros
 
