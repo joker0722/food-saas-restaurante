@@ -1,7 +1,8 @@
 import 'dotenv/config';
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
-const DEFAULT_DEV_JWT_SECRET = 'dev-secret-change-in-production-min-32-chars';
+const DEFAULT_DEV_JWT_SECRET = randomBytes(48).toString('base64url');
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -22,6 +23,14 @@ const envSchema = z.object({
 const parsed = envSchema.parse(process.env);
 
 if (parsed.NODE_ENV === 'production') {
+  if (!/^[a-f0-9]{64}$/i.test(process.env.BACKUP_KEY ?? '') ||
+      !/^[a-f0-9]{64}$/i.test(process.env.MFA_KEY ?? '') ||
+      process.env.BACKUP_KEY?.toLowerCase() === process.env.MFA_KEY?.toLowerCase()) {
+    throw new Error('Defina chaves distintas de 32 bytes em hexadecimal para BACKUP_KEY e MFA_KEY.');
+  }
+  if (parsed.PLATFORM_ADMIN_KEY && parsed.PLATFORM_ADMIN_KEY.trim().length < 32) {
+    throw new Error('Configure uma chave Master de pelo menos 32 caracteres ou desative o painel.');
+  }
   if (parsed.JWT_SECRET === DEFAULT_DEV_JWT_SECRET || parsed.JWT_SECRET.length < 32) {
     throw new Error(
       'SECURITY ERROR: JWT_SECRET precisa ser definido com no mínimo 32 caracteres aleatórios em produção.'

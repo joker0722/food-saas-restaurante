@@ -8,6 +8,7 @@ import { getPixProvider } from './pix.provider.js';
 import { paymentWebhookService } from './payment.service.js';
 
 const simulatePixSchema = z.object({
+  trackingToken: z.string().min(1).max(100),
   status: z.enum(['APPROVED', 'REJECTED', 'EXPIRED']).default('APPROVED'),
   eventId: z.string().max(120).optional(),
 });
@@ -130,7 +131,9 @@ export async function paymentsRoutes(app: FastifyInstance) {
       const { paymentId } = request.params as { paymentId: string };
       const body = simulatePixSchema.parse(request.body ?? {});
 
-      const payment = await prisma.payment.findUnique({ where: { id: paymentId } });
+      const payment = await prisma.payment.findFirst({
+        where: { id: paymentId, order: { trackingToken: body.trackingToken } },
+      });
       if (!payment || !payment.externalId || payment.provider !== 'SIMULATOR') {
         throw Errors.notFound('Cobrança Pix simulada não encontrada');
       }

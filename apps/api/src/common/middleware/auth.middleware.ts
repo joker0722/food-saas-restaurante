@@ -8,7 +8,8 @@ import { sseTicketStore } from '../security/sse-ticket.service.js';
 import { deriveJwtKey } from '../security/defense.service.js';
 
 export interface AuthContext {
-  sessionId?:string;
+  sessionId?: string;
+  expiresAtMs?: number;
   userId: string;
   tenantId: string;
   tenantSlug: string;
@@ -64,6 +65,7 @@ export function verifyAccessToken(token: string): AuthContext {
     }) as Partial<StaffJwtClaims>;
 
     if (
+      !Number.isSafeInteger((decoded as jwt.JwtPayload).exp) ||
       decoded.tokenType !== 'STAFF' ||
       typeof decoded.userId !== 'string' ||
       decoded.userId.length === 0 ||
@@ -75,7 +77,8 @@ export function verifyAccessToken(token: string): AuthContext {
 
     return {
       userId: decoded.userId,
-      sessionId:decoded.sessionId,
+      sessionId: decoded.sessionId,
+      expiresAtMs: Number((decoded as jwt.JwtPayload).exp) * 1000,
       tenantId: decoded.tenantId,
       tenantSlug: String(decoded.tenantSlug ?? ''),
       role: decoded.role as UserRole,
@@ -87,13 +90,27 @@ export function verifyAccessToken(token: string): AuthContext {
   }
 }
 
-async function ensureUserAndTenantActive(auth: AuthContext): Promise<AuthContext> {
+export async function ensureUserAndTenantActive(auth: AuthContext): Promise<AuthContext> {
   if (!auth.userId || !auth.tenantId) {
     throw Errors.unauthorized('Contexto de autenticação inválido');
   }
 
   const now = Date.now();
-  if(!auth.sessionId||!await prisma.refreshToken.findFirst({where:{id:auth.sessionId,userId:auth.userId,tenantId:auth.tenantId,revokedAt:null,expiresAt:{gt:new Date()}},select:{id:true}}))throw Errors.unauthorized('Entre novamente para continuar');
+  if (!auth.expiresAtMs || auth.expiresAtMs <= now) throw Errors.unauthorized('Sessão expirada');
+  if (
+    !auth.sessionId ||
+    !(await prisma.refreshToken.findFirst({
+      where: {
+        id: auth.sessionId,
+        userId: auth.userId,
+        tenantId: auth.tenantId,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: { id: true },
+    }))
+  )
+    throw Errors.unauthorized('Entre novamente para continuar');
   const cached = activeUserCache.get(auth.userId);
   if (cached && cached.expiresAtMs > now) {
     if (!cached.active) throw Errors.unauthorized('Sessão revogada: usuário ou unidade inativos');

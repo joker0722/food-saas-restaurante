@@ -363,17 +363,7 @@ export default function MasterControlPanelPage() {
             </button>
           </form>
 
-          {process.env.NODE_ENV !== 'production' && (
-            <div className="mt-5 border-t border-zinc-800 pt-4 text-center">
-              <button
-                type="button"
-                onClick={() => setMasterKey('master-dev-2026')}
-                className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-1.5 text-[11px] font-bold text-indigo-300 hover:bg-indigo-500/20"
-              >
-                Preencher Chave Dev (ambiente local)
-              </button>
-            </div>
-          )}
+
         </div>
       </div>
     );

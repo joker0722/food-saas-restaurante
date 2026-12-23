@@ -76,6 +76,7 @@ export function assertSafePayload(
     }
 
     for (const key of keys) {
+      if (key.length > 256 || key.includes('\u0000')) throw Errors.badRequest('Campo inválido');
       if (FORBIDDEN_KEYS.has(key)) {
         throw Errors.badRequest(`Chave proibida detectada no payload: ${key}`);
       }

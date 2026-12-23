@@ -36,3 +36,5 @@ private-backups/
 acesso-celular.cjs
 .DS_Store
 Thumbs.db
+
+.security-preview/

@@ -21,7 +21,8 @@ import { tablesRoutes } from './modules/tables/tables.routes.js';
 import { financeRoutes } from './modules/finance/finance.routes.js';
 import { customersRoutes } from './modules/customers/customers.routes.js';
 import { courierGpsRoutes } from './modules/courier-gps/courier-gps.routes.js';
-import { masterRoutes } from './modules/platform-master/master.routes.js';
+import { requireAuth, requireSseAuth } from './common/middleware/auth.middleware.js';
+import { masterRoutes, requireMasterAuth } from './modules/platform-master/master.routes.js';
 import { downloadsRoutes } from './modules/downloads/downloads.routes.js';
 import { saasRoutes } from './modules/saas/saas.routes.js';
 
@@ -49,14 +50,91 @@ export function getAllowedCorsHeader(origin: string | undefined): string | undef
   return allowedOrigins.includes(origin) ? origin : undefined;
 }
 
+// Rotas deliberadamente acessíveis sem sessão de funcionário.
+// A autenticação de cliente, QR, tracking e webhook ocorre no módulo de cada fluxo.
+const nonStaff = new Set([
+  'POST /auth/login',
+  'POST /auth/refresh',
+  'POST /auth/logout',
+  'POST /master/login',
+  'POST /master/logout',
+  'GET /saas/plans',
+  'POST /webhooks/mercadopago',
+  'POST /dev/pix/:paymentId/simulate',
+  'POST /public/saas/register',
+  'GET /public/push-key',
+  'GET /public/cep/:cep',
+  'POST /public/:slug/orders',
+  'GET /public/:slug/menu',
+  'GET /public/:slug/salon-menu',
+  'POST /public/:slug/salon-orders',
+  'POST /public/:slug/coupons/validate',
+  'GET /public/:slug/loyalty',
+  'POST /public/:slug/loyalty/recover',
+  'GET /public/orders/track/:trackingToken',
+  'GET /public/orders/track/:trackingToken/stream',
+  'GET /public/orders/track/:trackingToken/route',
+  'POST /public/orders/track/:token/alerts',
+  'GET /public/table/:qrToken',
+  'POST /public/table/:qrToken/orders',
+  'POST /public/table/:qrToken/request-bill',
+  'POST /public/table/:qrToken/pay-pix',
+  'POST /public/table/:qrToken/simulate-pix-paid',
+  'POST /public/:slug/customers/register',
+  'POST /public/:slug/customers/login',
+  'POST /public/:slug/customers/google',
+  'POST /public/:slug/customers/logout',
+  'POST /public/:slug/customers/complete-profile',
+  'GET /public/:slug/customers/me',
+  'PATCH /public/:slug/customers/me',
+]);
+
 export function buildApp() {
   const app = Fastify({
-    logger: env.NODE_ENV === 'development',
+    logger:
+      env.NODE_ENV === 'development'
+        ? {
+            serializers: {
+              req: (req) => ({ method: req.method, id: req.id }),
+              err: () => ({
+                type: 'RequestError',
+                stack: '',
+                message: 'Falha no processamento da requisição',
+              }),
+            },
+          }
+        : false,
     bodyLimit: 256 * 1024, // 256 KB — mitiga abuso/DoS e Buffer Exhaustion
     connectionTimeout: 10_000, // 10s — mitiga ataques Slowloris / DDoS de conexão lenta
     requestTimeout: 15_000, // 15s — encerra requisições travadas
     keepAliveTimeout: 5_000,
-    maxParamLength: 100, // limita tamanho de parâmetros de rota
+    routerOptions: { maxParamLength: 100 }, // limita tamanho de parâmetros de rota
+  });
+
+  app.addHook('onRoute', (route) => {
+    if (!route.url.startsWith('/api/') || route.method === 'OPTIONS') return;
+    const path = route.url.slice('/api/v1'.length);
+    const method = route.method === 'HEAD' ? 'GET' : route.method;
+    if (route.url.startsWith('/api/v1/') && nonStaff.has(method + ' ' + path)) return;
+    const handlers = route.preHandler ? [route.preHandler].flat() : [];
+    const guard = path.startsWith('/master/')
+      ? requireMasterAuth
+      : path === '/realtime/stream'
+        ? requireSseAuth
+        : requireAuth;
+    if (!handlers.includes(guard)) route.preHandler = [guard, ...handlers];
+  });
+
+  app.addHook('onRequest', async (request, reply) => {
+    const media = request.headers['content-type']?.split(';')[0].trim().toLowerCase();
+    if (media?.startsWith('multipart/') || request.headers['content-disposition']) {
+      return reply
+        .code(415)
+        .send({ error: 'UNSUPPORTED_MEDIA', message: 'Envio de arquivos indisponível' });
+    }
+  });
+  app.setNotFoundHandler(async (_request, reply) => {
+    return reply.code(404).send({ error: 'NOT_FOUND', message: 'Rota não encontrada' });
   });
 
   app.register(cookie, {
@@ -93,6 +171,8 @@ export function buildApp() {
 
   // 1. Proteção global contra Prototype Pollution, Null Bytes e JSON Bomb / Stack Exhaustion
   app.addHook('preValidation', async (request) => {
+    assertSafePayload(request.params);
+    assertSafePayload(request.query);
     if (request.body !== undefined && request.body !== null) {
       assertSafePayload(request.body);
     }
@@ -123,7 +203,6 @@ export function buildApp() {
       return reply.status(400).send({
         error: 'VALIDATION_ERROR',
         message: 'Dados de entrada inválidos',
-        details: error.flatten(),
       });
     }
 
@@ -147,11 +226,18 @@ export function buildApp() {
     if (fastifyErr.statusCode && fastifyErr.statusCode >= 400 && fastifyErr.statusCode < 500) {
       return reply.status(fastifyErr.statusCode).send({
         error: 'REQUEST_ERROR',
-        message: fastifyErr.message ?? 'Requisição rejeitada',
+        message:
+          fastifyErr.statusCode === 429
+            ? 'Muitas tentativas. Tente novamente mais tarde'
+            : fastifyErr.statusCode === 413
+              ? 'Requisição grande demais'
+              : fastifyErr.statusCode === 415
+                ? 'Formato não aceito'
+                : 'Requisição inválida',
       });
     }
 
-    app.log.error(error);
+    app.log.error({ requestId: _request.id }, 'Falha interna');
     return reply.status(500).send({
       error: 'INTERNAL_SERVER_ERROR',
       message: 'Erro interno no servidor',

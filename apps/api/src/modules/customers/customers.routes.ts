@@ -84,6 +84,7 @@ export function getCustomerFromRequest(request: FastifyRequest, tenantId: string
       audience: 'food-saas-customer',
     }) as Partial<CustomerTokenPayload>;
     if (
+      !Number.isSafeInteger((decoded as jwt.JwtPayload).exp) ||
       decoded.type !== 'CUSTOMER' ||
       typeof decoded.walletId !== 'string' ||
       decoded.walletId.length === 0 ||
@@ -155,7 +156,7 @@ export async function customersRoutes(app: FastifyInstance) {
       setCustomerCookie(reply, token);
 
       return reply.status(201).send({
-        customerToken: token,
+
         customer: {
           id: wallet.id,
           name: wallet.name,
@@ -218,7 +219,7 @@ export async function customersRoutes(app: FastifyInstance) {
       setCustomerCookie(reply, token);
 
       return {
-        customerToken: token,
+
         customer: {
           id: wallet.id,
           name: wallet.name,
@@ -286,7 +287,7 @@ export async function customersRoutes(app: FastifyInstance) {
       const needsProfileCompletion = !hasRealPhone || !wallet.defaultAddress;
 
       return {
-        customerToken: token,
+
         needsProfileCompletion,
         customer: {
           id: wallet.id,
@@ -356,7 +357,7 @@ export async function customersRoutes(app: FastifyInstance) {
 
       return {
         completed: true,
-        customerToken: refreshedToken,
+
         customer: {
           id: updated.id,
           name: updated.name,

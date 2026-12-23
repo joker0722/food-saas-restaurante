@@ -11,9 +11,10 @@ import { deriveJwtKey, loginBruteForceGuard } from '../../common/security/defens
 import { featureGateService } from '../saas/feature-gate.service.js';
 import { getPixProvider } from '../payments/pix.provider.js';
 
-const DEV_MASTER_KEY_FALLBACK = 'master-dev-2026';
-
+// Sessões administrativas são locais ao processo e expiram também no logout e reinício.
+const sessions = new Map<string, number>();
 interface MasterClaims {
+  jti: string;
   tokenType: 'MASTER';
   scope: 'PLATFORM_SUPERADMIN';
 }
@@ -22,12 +23,7 @@ function getExpectedMasterKey(): string {
   if (env.PLATFORM_ADMIN_KEY && env.PLATFORM_ADMIN_KEY.trim().length > 0) {
     return env.PLATFORM_ADMIN_KEY.trim();
   }
-  if (env.NODE_ENV === 'production') {
-    throw Errors.forbidden(
-      'PLATFORM_ADMIN_KEY não configurada no servidor de produção (painel master bloqueado)'
-    );
-  }
-  return DEV_MASTER_KEY_FALLBACK;
+  throw Errors.forbidden('Painel Master indisponível');
 }
 
 function getMasterSigningKey(): string {
@@ -35,7 +31,11 @@ function getMasterSigningKey(): string {
 }
 
 function signMasterToken(): string {
-  const claims: MasterClaims = { tokenType: 'MASTER', scope: 'PLATFORM_SUPERADMIN' };
+  const now = Date.now();
+  for (const [id, expires] of sessions) if (expires <= now) sessions.delete(id);
+  const jti = crypto.randomUUID();
+  sessions.set(jti, now + 8 * 60 * 60 * 1000);
+  const claims: MasterClaims = { jti, tokenType: 'MASTER', scope: 'PLATFORM_SUPERADMIN' };
   return jwt.sign(claims, getMasterSigningKey(), {
     algorithm: 'HS256',
     issuer: 'food-saas',
@@ -51,16 +51,23 @@ function verifyMasterToken(token: string): MasterClaims {
       issuer: 'food-saas',
       audience: 'food-saas-master',
     }) as Partial<MasterClaims>;
-    if (decoded.tokenType !== 'MASTER' || decoded.scope !== 'PLATFORM_SUPERADMIN') {
+    if (
+      !env.PLATFORM_ADMIN_KEY?.trim() ||
+      !decoded.jti ||
+      (sessions.get(decoded.jti) ?? 0) <= Date.now() ||
+      !Number.isSafeInteger((decoded as jwt.JwtPayload).exp) ||
+      decoded.tokenType !== 'MASTER' ||
+      decoded.scope !== 'PLATFORM_SUPERADMIN'
+    ) {
       throw new Error('Invalid master token');
     }
-    return { tokenType: 'MASTER', scope: 'PLATFORM_SUPERADMIN' };
+    return { jti: decoded.jti, tokenType: 'MASTER', scope: 'PLATFORM_SUPERADMIN' };
   } catch {
     throw Errors.unauthorized('Sessão Master inválida ou expirada');
   }
 }
 
-async function requireMasterAuth(request: FastifyRequest, _reply: FastifyReply): Promise<void> {
+export async function requireMasterAuth(request: FastifyRequest, _reply: FastifyReply): Promise<void> {
   const header = request.headers.authorization;
   const cookieToken = (request as FastifyRequest & { cookies?: Record<string, string | undefined> })
     .cookies?.fs_master;
@@ -130,7 +137,7 @@ export async function masterRoutes(app: FastifyInstance) {
       const lock = loginBruteForceGuard.isLocked('master', request.ip);
       if (lock.locked) {
         throw Errors.tooManyRequests(
-          `Muitas tentativas inválidas. Aguarde ${Math.ceil(lock.retryAfterSeconds / 60)} min.`
+          `Muitas tentativas inválidas. Aguarde ${Math.ceil(lock.retryAfterSeconds / 60)} min.`,
         );
       }
 
@@ -138,8 +145,7 @@ export async function masterRoutes(app: FastifyInstance) {
       const expectedBuf = Buffer.from(expected);
       const providedBuf = Buffer.from(body.masterKey.trim());
       const valid =
-        expectedBuf.length === providedBuf.length &&
-        crypto.timingSafeEqual(expectedBuf, providedBuf);
+        expectedBuf.length === providedBuf.length && crypto.timingSafeEqual(expectedBuf, providedBuf);
 
       if (!valid) {
         loginBruteForceGuard.recordFailure('master', request.ip);
@@ -156,11 +162,19 @@ export async function masterRoutes(app: FastifyInstance) {
         maxAge: 8 * 60 * 60,
       });
 
-      return { authenticated: true, masterToken: token };
-    }
+      return { authenticated: true };
+    },
   );
 
-  app.post('/api/v1/master/logout', async (_request, reply) => {
+  app.post('/api/v1/master/logout', async (request, reply) => {
+    const token = request.cookies?.fs_master;
+    if (token) {
+      try {
+        sessions.delete(verifyMasterToken(token).jti);
+      } catch {
+        /* Já expirada. */
+      }
+    }
     reply.clearCookie('fs_master', { path: '/' });
     return { loggedOut: true };
   });
@@ -349,7 +363,7 @@ export async function masterRoutes(app: FastifyInstance) {
             : null,
           entitlements,
         };
-      })
+      }),
     );
 
     return results;
@@ -374,11 +388,7 @@ export async function masterRoutes(app: FastifyInstance) {
     const passwordHash = await bcrypt.hash(body.ownerPassword, 10);
     const now = new Date();
     const periodDays =
-      body.initialStatus === 'TRIALING'
-        ? plan.trialDays
-        : body.billingCycle === 'YEARLY'
-          ? 365
-          : 30;
+      body.initialStatus === 'TRIALING' ? plan.trialDays : body.billingCycle === 'YEARLY' ? 365 : 30;
     const periodEnd = new Date(now.getTime() + periodDays * 24 * 60 * 60 * 1000);
 
     const created = await prisma.$transaction(async (tx) => {
@@ -444,92 +454,88 @@ export async function masterRoutes(app: FastifyInstance) {
   /**
    * Atualiza status do sistema do cliente, plano, inadimplência e configurações gerais.
    */
-  app.patch(
-    '/api/v1/master/tenants/:tenantId',
-    { preHandler: [requireMasterAuth] },
-    async (request) => {
-      const { tenantId } = request.params as { tenantId: string };
-      const body = updateTenantMasterSchema.parse(request.body);
+  app.patch('/api/v1/master/tenants/:tenantId', { preHandler: [requireMasterAuth] }, async (request) => {
+    const { tenantId } = request.params as { tenantId: string };
+    const body = updateTenantMasterSchema.parse(request.body);
 
-      const tenant = await prisma.tenant.findUnique({
-        where: { id: tenantId },
-        include: { subscriptions: { orderBy: { createdAt: 'desc' }, take: 1 } },
-      });
-      if (!tenant) throw Errors.notFound('Cliente/restaurante não encontrado');
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      include: { subscriptions: { orderBy: { createdAt: 'desc' }, take: 1 } },
+    });
+    if (!tenant) throw Errors.notFound('Cliente/restaurante não encontrado');
 
-      await prisma.tenant.update({
-        where: { id: tenantId },
-        data: {
-          ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
-          ...(body.isOpen !== undefined ? { isOpen: body.isOpen } : {}),
-          ...(body.maxCashierDiscountPct !== undefined
-            ? { maxCashierDiscountPct: body.maxCashierDiscountPct }
-            : {}),
-          ...(body.autoPauseOutOfStock !== undefined
-            ? { autoPauseOutOfStock: body.autoPauseOutOfStock }
-            : {}),
-          ...(body.cashbackPercent !== undefined ? { cashbackPercent: body.cashbackPercent } : {}),
-          ...(body.minOrderCents !== undefined ? { minOrderCents: body.minOrderCents } : {}),
-        },
-      });
+    await prisma.tenant.update({
+      where: { id: tenantId },
+      data: {
+        ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+        ...(body.isOpen !== undefined ? { isOpen: body.isOpen } : {}),
+        ...(body.maxCashierDiscountPct !== undefined
+          ? { maxCashierDiscountPct: body.maxCashierDiscountPct }
+          : {}),
+        ...(body.autoPauseOutOfStock !== undefined
+          ? { autoPauseOutOfStock: body.autoPauseOutOfStock }
+          : {}),
+        ...(body.cashbackPercent !== undefined ? { cashbackPercent: body.cashbackPercent } : {}),
+        ...(body.minOrderCents !== undefined ? { minOrderCents: body.minOrderCents } : {}),
+      },
+    });
 
-      if (body.planCode || body.billingCycle || body.subscriptionStatus || body.graceDays !== undefined) {
-        const currentSub = tenant.subscriptions[0];
-        const plan = body.planCode
-          ? await prisma.plan.findUnique({ where: { code: body.planCode } })
-          : null;
-        if (body.planCode && !plan) throw Errors.notFound('Plano não encontrado');
+    if (body.planCode || body.billingCycle || body.subscriptionStatus || body.graceDays !== undefined) {
+      const currentSub = tenant.subscriptions[0];
+      const plan = body.planCode
+        ? await prisma.plan.findUnique({ where: { code: body.planCode } })
+        : null;
+      if (body.planCode && !plan) throw Errors.notFound('Plano não encontrado');
 
-        const now = new Date();
-        const graceUntil =
-          body.subscriptionStatus === 'PAST_DUE'
-            ? new Date(now.getTime() + (body.graceDays ?? 0) * 24 * 60 * 60 * 1000)
-            : body.subscriptionStatus === 'ACTIVE'
-              ? null
-              : undefined;
+      const now = new Date();
+      const graceUntil =
+        body.subscriptionStatus === 'PAST_DUE'
+          ? new Date(now.getTime() + (body.graceDays ?? 0) * 24 * 60 * 60 * 1000)
+          : body.subscriptionStatus === 'ACTIVE'
+            ? null
+            : undefined;
 
-        if (currentSub) {
-          await prisma.subscription.update({
-            where: { id: currentSub.id },
-            data: {
-              ...(plan ? { planId: plan.id } : {}),
-              ...(body.billingCycle ? { billingCycle: body.billingCycle } : {}),
-              ...(body.subscriptionStatus ? { status: body.subscriptionStatus } : {}),
-              ...(graceUntil !== undefined ? { graceUntil } : {}),
-              ...(body.subscriptionStatus === 'ACTIVE'
-                ? {
-                    currentPeriodStart: now,
-                    currentPeriodEnd: new Date(
-                      now.getTime() +
-                        ((body.billingCycle ?? currentSub.billingCycle) === 'YEARLY' ? 365 : 30) *
-                          24 *
-                          60 *
-                          60 *
-                          1000
-                    ),
-                  }
-                : {}),
-            },
-          });
-        } else if (plan) {
-          await prisma.subscription.create({
-            data: {
-              tenantId,
-              planId: plan.id,
-              billingCycle: body.billingCycle ?? 'MONTHLY',
-              status: body.subscriptionStatus ?? 'ACTIVE',
-              currentPeriodStart: now,
-              currentPeriodEnd: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
-              graceUntil: graceUntil ?? null,
-            },
-          });
-        }
+      if (currentSub) {
+        await prisma.subscription.update({
+          where: { id: currentSub.id },
+          data: {
+            ...(plan ? { planId: plan.id } : {}),
+            ...(body.billingCycle ? { billingCycle: body.billingCycle } : {}),
+            ...(body.subscriptionStatus ? { status: body.subscriptionStatus } : {}),
+            ...(graceUntil !== undefined ? { graceUntil } : {}),
+            ...(body.subscriptionStatus === 'ACTIVE'
+              ? {
+                  currentPeriodStart: now,
+                  currentPeriodEnd: new Date(
+                    now.getTime() +
+                      ((body.billingCycle ?? currentSub.billingCycle) === 'YEARLY' ? 365 : 30) *
+                        24 *
+                        60 *
+                        60 *
+                        1000,
+                  ),
+                }
+              : {}),
+          },
+        });
+      } else if (plan) {
+        await prisma.subscription.create({
+          data: {
+            tenantId,
+            planId: plan.id,
+            billingCycle: body.billingCycle ?? 'MONTHLY',
+            status: body.subscriptionStatus ?? 'ACTIVE',
+            currentPeriodStart: now,
+            currentPeriodEnd: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+            graceUntil: graceUntil ?? null,
+          },
+        });
       }
-
-      featureGateService.invalidate(tenantId);
-      return { updated: true, tenantId };
     }
-  );
+
+    featureGateService.invalidate(tenantId);
+    return { updated: true, tenantId };
+  });
 
   /**
    * Libera ou bloqueia módulos/add-ons específicos para um cliente.
@@ -565,7 +571,7 @@ export async function masterRoutes(app: FastifyInstance) {
         updated: true,
         entitlements: await featureGateService.getTenantEntitlements(tenantId),
       };
-    }
+    },
   );
 
   /**
@@ -647,7 +653,7 @@ export async function masterRoutes(app: FastifyInstance) {
       });
 
       return reply.status(201).send(invoice);
-    }
+    },
   );
 
   /**
@@ -704,6 +710,6 @@ export async function masterRoutes(app: FastifyInstance) {
 
       featureGateService.invalidate(inv.tenantId);
       return { updated: true, invoiceId: inv.id, status: body.status };
-    }
+    },
   );
 }

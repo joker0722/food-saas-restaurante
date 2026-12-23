@@ -47,12 +47,17 @@ class RealtimeEventBus {
     }
     const serialized = `event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`;
 
+    const staffEvent = {
+      type:payload.type, timestamp:payload.timestamp, orderId:payload.orderId,
+      data:payload.type==='courier.location'?{}:payload.data
+    };
+    const staffMessage='event: '+payload.type+'\ndata: '+JSON.stringify(staffEvent)+'\n\n';
     if (payload.tenantId) {
       const clients = this.tenantClients.get(payload.tenantId);
       if (clients) {
         for (const c of clients) {
           try {
-            c.res.write(serialized);
+            c.res.write(staffMessage);
           } catch {
             clients.delete(c);
           }

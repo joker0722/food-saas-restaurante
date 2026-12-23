@@ -158,6 +158,10 @@ export function serializePublicOrder(row: FullOrderRow): OrderDTO {
     customerPhone: null,
     deliveryAddress: full.deliveryNeighborhood ? `Bairro ${full.deliveryNeighborhood}` : null,
     courierId: null,
+    customerLat: null,
+    customerLng: null,
+    notes: null,
+    items: full.items.map(item=>({...item,notes:null})),
   };
 }
 
@@ -165,13 +169,21 @@ export function serializePublicOrder(row: FullOrderRow): OrderDTO {
  * Princípio do menor privilégio por papel de funcionário.
  */
 export function serializeOrderForRole(row: FullOrderRow, role: UserRole): OrderDTO {
-  const full = serializeOrder(row);
+  return restrictOrder(serializeOrder(row),role);
+}
+
+export function restrictOrder(full:OrderDTO,role:UserRole):OrderDTO {
   if (role === 'KITCHEN') {
     return {
       ...full,
       customerName: extractFirstName(full.customerName),
       customerPhone: null,
       deliveryAddress: null,
+      deliveryNeighborhood: null,
+      trackingToken: '',
+      customerLat:null, customerLng:null,
+      courierId:null, courierName:null, courierLat:null, courierLng:null,
+      courierLocationUpdatedAt:null,
       payments: [],
     };
   }

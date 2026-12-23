@@ -183,7 +183,7 @@ export async function downloadsRoutes(app: FastifyInstance) {
   /**
    * Informações sobre o pacote do App Desktop PDV/KDS disponível para download.
    */
-  app.get('/api/v1/downloads/info', async () => {
+  app.get('/api/v1/downloads/info', { preHandler: [requireAuth] }, async () => {
     const exePath = findBuiltExe();
     return {
       hasNativeExe: Boolean(exePath),
@@ -198,7 +198,7 @@ export async function downloadsRoutes(app: FastifyInstance) {
    * Entrega o instalador .exe caso já compilado, ou o pacote completo .zip com instalador
    * de atalho na Área de Trabalho e lançador em modo aplicativo dedicado (sem abas de navegador).
    */
-  app.get('/api/v1/downloads/desktop-installer', async (request, reply) => {
+  app.get('/api/v1/downloads/desktop-installer', { preHandler: [requireAuth] }, async (request, reply) => {
     const exePath = findBuiltExe();
     if (exePath && fs.existsSync(exePath)) {
       const fileName = path.basename(exePath);

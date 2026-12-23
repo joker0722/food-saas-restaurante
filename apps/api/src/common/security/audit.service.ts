@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '../../config/prisma.js';
 import { requirePermission } from '../middleware/permissions.js';
@@ -32,7 +33,7 @@ export async function recordAuditLog(input: AuditEntryInput): Promise<void> {
     });
   } catch (err) {
     // Nunca quebra a operação principal caso ocorra falha transitória de log
-    console.error('[audit-log] Falha ao registrar auditoria:', err);
+    console.error('[audit-log] Falha ao registrar auditoria');
   }
 }
 
@@ -41,8 +42,8 @@ export async function auditRoutes(app: FastifyInstance) {
     '/api/v1/audit-logs',
     { preHandler: [requireAuth, requirePermission('view_audit')] },
     async (request) => {
-      const query = request.query as { limit?: string; action?: string };
-      const take = Math.min(Number(query.limit ?? 60), 200);
+      const query = z.object({limit:z.coerce.number().int().min(1).max(200).default(60),action:z.string().max(120).optional()}).parse(request.query);
+      const take=query.limit;
 
       return prisma.auditLog.findMany({
         where: {

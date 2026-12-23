@@ -363,7 +363,7 @@ export async function courierGpsRoutes(app: FastifyInstance) {
 
     await checkCustomer(order.tenantId, 'customer_track_gps');
     const hasCourier = order.status==='OUT_FOR_DELIVERY' && typeof order.courierLat === 'number' && typeof order.courierLng === 'number';
-    const hasCustomer =
+    const hasCustomer = order.status==='OUT_FOR_DELIVERY' &&
       typeof order.customerLat === 'number' && typeof order.customerLng === 'number';
 
     let points: Array<[number, number]> = [];

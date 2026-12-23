@@ -115,7 +115,7 @@ export function DownloadsTab({ slug }: { slug: string }) {
   }, []);
 
   useEffect(() => {
-    fetch(`${API_URL}/api/v1/downloads/info`)
+    fetch(`${API_URL}/api/v1/downloads/info`, { credentials: "include" })
       .then((r) => r.json())
       .then(setInfo)
       .catch(() => undefined);

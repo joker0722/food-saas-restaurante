@@ -14,6 +14,7 @@ const values = {
   POSTGRES_PASSWORD: pg,
   DATABASE_URL: 'postgresql://postgres:' + pg + '@localhost:5432/food_saas?schema=public',
   JWT_SECRET: hex(),
+  PLATFORM_ADMIN_KEY: hex(),
   SEED_PASSWORD: randomBytes(16).toString('hex'),
   SEED_MANAGER_PIN: String(randomInt(1000, 10000)),
   BACKUP_KEY: hex(),

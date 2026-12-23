@@ -19,15 +19,15 @@ import { isSafePublicImageUrl } from '../../common/security/guards.js';
 import { Errors } from '../../common/errors/app-error.js';
 
 const createCategorySchema = z.object({
-  name: z.string().min(2),
+  name: z.string().trim().min(2).max(120),
   station: z.enum(['CHAPA', 'FRITADEIRA', 'BEBIDAS', 'MONTAGEM']).default('CHAPA'),
   sortOrder: z.number().int().default(0),
 });
 
 const createProductSchema = z.object({
   categoryId: z.string().min(1),
-  name: z.string().min(2),
-  description: z.string().optional(),
+  name: z.string().trim().min(2).max(120),
+  description: z.string().max(1500).optional(),
   imageUrl: z
     .string()
     .max(500)
@@ -53,7 +53,7 @@ const createDeliveryZoneSchema = z.object({
 const updateProductSchema = createProductSchema.partial();
 
 const createCourierSchema = z.object({
-  name: z.string().min(2),
+  name: z.string().trim().min(2).max(120),
   phone: z.string().optional(),
   vehicle: z.string().optional(),
   dailyFeeCents: z.number().int().nonnegative().default(0),

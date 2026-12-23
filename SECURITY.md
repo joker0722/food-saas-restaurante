@@ -1,25 +1,34 @@
-# Arquitetura de Segurança & Defesa em Profundidade (Food SaaS)
+# Segurança do Food SaaS
 
-Este documento mapeia as proteções aplicadas no código do sistema e os controles obrigatórios de infraestrutura/operação para produção contra os 15 principais vetores de ataque cibernético.
+## Alcance
 
-> **Nota técnica importante:** Nenhum sistema web isolado consegue impedir ataques de camada física/kernel (como *Hardware Trojans* ou *Rootkits* no SO) apenas com código JavaScript/TypeScript. Por isso, a arquitetura combina **blindagem rigorosa no código da aplicação** + **controles obrigatórios de infraestrutura, CI/CD e hardware**.
+Esta aplicação está em teste. As proteções abaixo reduzem riscos e precisam de validação na infraestrutura de cada instalação. Não publique chaves, links privados, comprovantes ou dados de clientes em issues. Relate problemas em privado ao mantenedor [joker0722](https://github.com/joker0722), com a versão afetada e uma descrição sem dados reais.
 
-## Matriz de Proteção (15 Vetores)
+## Controles da aplicação
 
-| Vetor | Camada de Aplicação (Implementado no Código) | Camada de Infraestrutura / Produção (Obrigatório no Deploy) |
-| --- | --- | --- |
-| **1. SQL Injection** | 100% Prisma ORM parametrizado (zero `$queryRaw`/`$executeRaw`), validação estrita Zod em todas as rotas e bloqueio de null bytes (`\u0000`). | Princípio do menor privilégio no usuário PostgreSQL (sem `SUPERUSER`) e TLS obrigatório no banco. |
-| **2. XSS** | Zero `dangerouslySetInnerHTML`/`innerHTML`/`eval`, CSP estrito em `next.config.ts` (sem `'unsafe-eval'` em produção), `object-src 'none'`, cookies `HttpOnly` e validação HTTPS em URLs de imagens. | WAF gerenciado (Cloudflare / Vercel WAF) com regras OWASP CRS. |
-| **3. CSRF** | `csrfCookieGuard` global cobrindo `fs_access`, `fs_refresh` e `fs_cust`, bloqueando `Origin: null` (iframe sandbox), `Sec-Fetch-Site: cross-site` e qualquer origem fora da allowlist `CORS_ORIGIN`, além de cookies `SameSite=Lax`. | HTTPS obrigatório (`Secure` cookie flag) e domínio próprio separado por ambiente. |
-| **4. Privilege Escalation** | Separação criptográfica de chaves JWT via HMAC-SHA256 (`staff` vs `customer`, `issuer`/`audience` exclusivos), RBAC estrito por rota, bloqueio `MANAGER -> OWNER`, revogação imediata de sessão/cache em demissão e isolamento `tenantId` em todas as queries. | Separação de contas de nuvem (prod vs staging), MFA obrigatório para donos da plataforma. |
-| **5. RCE (Remote Code Execution)** | Zero `eval`/`new Function`/`child_process`, bloqueio global de Prototype Pollution (`__proto__`, `constructor`, `prototype`), Electron com `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, verificação de `senderFrame` no IPC e bloqueio de `<webview>`. | Containers *rootless* / *distroless* com filesystem somente leitura (`readOnlyRootFilesystem: true`) e `seccomp`. |
-| **6. DDoS** | Rate limit global (300/min) + limites estritos em login (10/15min), refresh (20/15min), PIN (5/15min), onboarding (5/15min) e GPS (60/min); timeouts anti-Slowloris (`connectionTimeout`, `requestTimeout`, `keepAliveTimeout`) e limite de body (`256 KB`). | Proteção DDoS L3/L4/L7 na borda (Cloudflare / Vercel Firewall + Attack Challenge Mode). |
-| **7. Buffer Overflow** | Runtime memory-safe (V8/Node.js), limites rígidos de profundidade JSON (`<=12`), tamanho de array (`<=200`), chaves (`<=600`), strings (`<=32 KB`), `maxParamLength: 100` e limite de `32 KB` no buffer binário ESC/POS da impressora térmica. | Manter Node.js, Chromium/Electron e libs nativas sempre atualizados contra falhas C/C++. |
-| **8. Phishing** | `X-Frame-Options: DENY` + `frame-ancestors 'none'` (anti-clickjacking), bloqueio de URLs com `userinfo@` (`https://site.com@evil`), isolamento da vitrine `/` (sem links de admin), bloqueio de redirecionamentos externos no Electron e slugs reservados. | Configurar DNS **SPF + DKIM + DMARC (`p=reject`)**, HSTS Preload e TLS estrito. |
-| **9. Malware** | Sem upload arbitrário de executáveis, sanitização contra CSV Formula Injection (`=`, `+`, `-`, `@`), permissões de câmera/mic/USB negadas por padrão (Web e Electron) e `X-Content-Type-Options: nosniff`. | Assinatura de código (*Code Signing* EV) no instalador `.exe` do Electron + antivírus/EDR nas máquinas do caixa. |
-| **10. Fileless Malware** | Remoção de `'unsafe-eval'` da CSP em produção, `object-src 'none'`, zero carregamento remoto de código dinâmico e sandbox no renderer do Electron. | Monitoramento comportamental em memória (EDR/Falco) nos servidores e estações Windows do PDV. |
-| **11. Zero Day** | Defesa em profundidade (mesmo que uma camada falhe, outra contém): validação pré-Zod de payload, menor privilégio por papel, `Cache-Control: no-store`, fail-closed em webhooks HMAC e assinatura separada por domínio. | Patching automatizado (Dependabot/Renovate), WAF gerenciado com virtual patching e backups imutáveis. |
-| **12. APTs (Ameaças Persistentes)** | Detecção de reuso de Refresh Token revogado (revoga todas as sessões imediatamente), bloqueio progressivo anti-brute-force com alertas em `AuditLog` (`SECURITY_LOGIN_LOCKOUT`, `SECURITY_REFRESH_TOKEN_REUSE_DETECTED`) e trilha de auditoria imutável. | Envio de logs para SIEM externo imutável, alertas em tempo real, rotação periódica de segredos e Zero Trust na rede interna. |
-| **13. Supply Chain** | Lockfile versionado (`package-lock.json`), `npm audit` automatizado, aprovação explícita de `install-scripts` no npm e zero dependências externas de CDN para scripts críticos. | Usar `npm ci --ignore-scripts` no CI/CD, SBOM, pinagem de SHAs em GitHub Actions e revisão de novas dependências. |
-| **14. Rootkits** | Fora do escopo de código web; aplicação roda sem privilégios administrativos e nunca solicita elevação de kernel. | Secure Boot habilitado, integridade de arquivos (FIM/AIDE), imagens imutáveis de container e kernels gerenciados na nuvem. |
-| **15. Hardware Trojans** | Fora do escopo de software; aplicação protege dados em trânsito/repouso e isola a rede da impressora térmica apenas em IPs privados LAN (portas `9100–9109`). | Provedores cloud certificados (SOC2/ISO27001), servidores com TPM 2.0/UEFI Secure Boot e segmentação VLAN para impressoras térmicas e maquininhas. |
+| Controle | Implementação e limites |
+| --- | --- |
+| Acesso à API | Novas rotas de negócio em `/api/` exigem autenticação por padrão. As exceções por método e caminho estão em `apps/api/src/app.ts`. Login, cadastro, cardápio, QR, webhook e acompanhamento têm regras próprias. |
+| Sessões | JWT com validade, emissor e audiência verificados por perfil. A equipe tem rotação de refresh, revogação por aparelho e revalidação periódica de SSE. A sessão Master termina no logout e no reinício da API. |
+| Login | Limites por rota e bloqueio progressivo. Contadores e sessões Master são locais ao processo. Use armazenamento compartilhado antes de escalar para múltiplas instâncias. |
+| Senhas e PIN | A aplicação usa bcrypt. O segundo fator por autenticador é opcional para dono e gerente. |
+| Separação de dados | Filtre por loja e proprietário no servidor, inclusive nas escritas. A consulta da cozinha omite localização, contato, token de rastreio e pagamentos. Trate o link de acompanhamento, o QR da mesa e o código de recuperação como dados privados. |
+| Chaves | Configuração local em arquivos ignorados pelo Git. A chave da plataforma não tem valor padrão. A ausência dela desativa o login Master. Não inclua chaves privadas em variáveis públicas do Next.js ou do Vite. |
+| Entradas | Validação de parâmetros, consultas e corpo, limites de tamanho e profundidade, esquemas Zod e consultas Prisma. Preserve o escape de texto do React. Evite interpolar dados não confiáveis em HTML ou SQL. |
+| Arquivos | Fotos cadastradas por URL HTTPS ou incluídas no aplicativo. A API recusa multipart e anexos, com limite geral de corpo de 256 KiB. Não há serviço de upload. |
+| Erros | Mensagens de erro de infraestrutura e validação são genéricas para o cliente. Não registrar tokens, URLs privadas, corpos de pedidos ou credenciais em proxies e logs externos. |
+| Gastos de IA | Não há chamadas a provedores pagos de IA. Antes de adicionar uma, exija cotas de tokens, limites de custo por loja e período, reserva de orçamento e bloqueio ao atingir o teto. |
+| Backups | A API em execução gera cópia diária com AES-256-GCM em `apps/api/private-backups`. A verificação lê o arquivo e carrega as linhas em tabelas temporárias, com conferência de quantidades. É um teste parcial de restauração. |
+
+## Antes de operar
+
+- Guarde `BACKUP_KEY` e `MFA_KEY` em local seguro, separado dos arquivos. Configure uma cópia externa com retenção e monitore a execução do backup. Ensaie a recuperação em outra instalação incluindo esquema, chaves, arquivos de mídia e autenticação.
+- Para instalações novas, use `npm run setup:local`. Em ambientes existentes, configure uma chave Master exclusiva e de alta entropia somente no servidor, se necessária. Em produção a chave precisa de pelo menos 32 caracteres. Não há botão de preenchimento da chave.
+- Use HTTPS, origens explícitas e proxy confiável. Limite a exposição dos serviços locais de impressão e banco de dados. Revise dependências, configurações de cookies e proteções de rede antes de expor o sistema à internet.
+- Ao suspeitar que uma chave foi publicada, revogue-a no provedor e trate sessões existentes. Remover a chave do código não remove cópias anteriores.
+
+## Verificação local
+
+Execute `npm test` e `npm run typecheck --workspaces --if-present`. Consulte `apps/api/src/__tests__/api-boundaries.test.ts` e `security-hardening.test.ts` para os cenários de autorização e privacidade. Verifique também se o cardápio anônimo, o login e os fluxos autorizados continuam funcionando.
+
+Referências técnicas da OWASP sobre [autorização](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html), [APIs REST](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html) e [tratamento de erros](https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html).

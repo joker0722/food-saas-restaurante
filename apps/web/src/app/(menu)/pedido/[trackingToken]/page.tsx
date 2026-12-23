@@ -134,7 +134,7 @@ export default function LiveOrderTrackingPage({
     try {
       await apiFetch(`/api/v1/dev/pix/${paymentId}/simulate`, {
         method: 'POST',
-        body: JSON.stringify({ status: 'APPROVED' }),
+        body: JSON.stringify({ status: 'APPROVED', trackingToken }),
       });
       await load();
     } catch (err) {

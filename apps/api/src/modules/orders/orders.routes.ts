@@ -1,3 +1,4 @@
+import { OrderStatus as DbOrderStatus } from '@prisma/client';
 import { issueCard,checkoutCard } from '../loyalty/cards.js';
 import { requirePermission, checkCustomer, tenantPermissions } from '../../common/middleware/permissions.js';
 import { courierFor } from '../courier-gps/identity.js';
@@ -7,7 +8,7 @@ import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
 import {
   requireAuth,
-  requireSseAuth,
+  requireSseAuth, ensureUserAndTenantActive,
 } from '../../common/middleware/auth.middleware.js';
 import { resolvePublicTenant } from '../../common/middleware/tenant-public.middleware.js';
 import { requireActiveSubscriptionWrite } from '../../common/middleware/feature-gate.middleware.js';
@@ -18,7 +19,7 @@ import { recordAuditLog } from '../../common/security/audit.service.js';
 import {
   ORDER_FULL_INCLUDE,
   orderService,
-  serializeOrderForRole,
+  serializeOrderForRole,restrictOrder,
   serializePublicOrder,
   validateRoleStatusTransition,
 } from './order.service.js';
@@ -158,7 +159,7 @@ export async function ordersRoutes(app: FastifyInstance) {
     if (!order) throw Errors.notFound('Pedido não encontrado');
 
     const dto = serializePublicOrder(order);
-    if (!(await tenantPermissions(order.tenantId)).CUSTOMER.customer_track_gps) {
+    if (order.status!=='OUT_FOR_DELIVERY'||!(await tenantPermissions(order.tenantId)).CUSTOMER.customer_track_gps) {
       dto.courierLat = dto.courierLng = null;
       dto.courierLocationUpdatedAt = null;
     }
@@ -228,11 +229,13 @@ export async function ordersRoutes(app: FastifyInstance) {
     const unsubscribe = realtimeBus.subscribeTenant(tenantId, { id: clientId, res: reply.raw });
     reply.raw.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
 
-    const keepAlive = setInterval(() => {
+    const keepAlive = setInterval(async () => {
       try {
+        request.auth=await ensureUserAndTenantActive(request.auth!);
+        await requirePermission('view_operations','view_kds','manage_cash_register')(request);
         reply.raw.write(': keepalive\n\n');
       } catch {
-        clearInterval(keepAlive);
+        clearInterval(keepAlive);unsubscribe();reply.raw.end();
       }
     }, 25_000);
 
@@ -248,14 +251,14 @@ export async function ordersRoutes(app: FastifyInstance) {
   app.get('/api/v1/orders', { preHandler: [requireAuth, requirePermission('view_operations', 'view_kds', 'manage_cash_register')] }, async (request) => {
     const tenantId = request.auth!.tenantId;
     const role = request.auth!.role;
-    const query = request.query as { status?: string; limit?: string };
-    const statusList = query.status ? query.status.split(',') : undefined;
-    const take = Math.min(Number(query.limit ?? 50), 200);
+    const query = z.object({status:z.string().max(180).optional(),limit:z.coerce.number().int().positive().max(200).optional()}).parse(request.query);
+    const statusList = query.status ? z.array(z.nativeEnum(DbOrderStatus)).max(7).parse(query.status.split(',')) : undefined;
+    const take=query.limit??50;
 
     const rows = await prisma.order.findMany({
       where: {
         tenantId,
-        ...(statusList ? {status:{in: statusList as never[]}} : {}),
+        ...(statusList ? {status:{in: statusList}} : {}),
       },
       include: ORDER_FULL_INCLUDE,
       orderBy: { createdAt: 'desc' },
@@ -420,10 +423,13 @@ export async function ordersRoutes(app: FastifyInstance) {
         });
       }
 
-      return orderService.transitionStatus(tenantId, orderId, body.status, {
+      const updated=await orderService.transitionStatus(tenantId, orderId, body.status, {
         courierId: body.courierId,
         cancelReason: body.cancelReason,
       });
+      if(role==='OWNER')return updated;
+      const rights=(await tenantPermissions(tenantId))[role];
+      return rights.view_operations||rights.manage_cash_register?updated:restrictOrder(updated,'KITCHEN');
     }
   );
 
@@ -434,12 +440,12 @@ export async function ordersRoutes(app: FastifyInstance) {
     async (request) => {
       const { orderId, itemId } = request.params as { orderId: string; itemId: string };
       const body = itemStatusSchema.parse(request.body);
-      return orderService.updateKdsItemStatus(
+      return restrictOrder(await orderService.updateKdsItemStatus(
         request.auth!.tenantId,
         orderId,
         itemId,
         body.stationStatus
-      );
+      ),'KITCHEN');
     }
   );
 
@@ -450,7 +456,7 @@ export async function ordersRoutes(app: FastifyInstance) {
     async (request) => {
       const { orderId } = request.params as { orderId: string };
       const body = bumpStationSchema.parse(request.body);
-      return orderService.bumpStation(request.auth!.tenantId, orderId, body.station);
+      return restrictOrder(await orderService.bumpStation(request.auth!.tenantId, orderId, body.station),'KITCHEN');
     }
   );
 

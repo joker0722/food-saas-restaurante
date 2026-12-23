@@ -51,7 +51,7 @@ export async function csrfCookieGuard(
   const hasAuthCookie = Boolean(
     cookies?.fs_access || cookies?.fs_refresh || cookies?.fs_cust || cookies?.fs_master || Object.keys(cookies??{}).some(name=>name.startsWith("card_"))
   );
-  const hasBearerHeader = Boolean(request.headers.authorization?.startsWith('Bearer '));
+  // Um cabeçalho extra não dispensa a verificação de origem de uma sessão por cookie.
   const secFetchSite =
     typeof request.headers['sec-fetch-site'] === 'string'
       ? request.headers['sec-fetch-site']
@@ -60,7 +60,7 @@ export async function csrfCookieGuard(
   let ok = validateCookieCsrfOrigin({
     method: request.method,
     hasAuthCookie,
-    hasBearerHeader,
+    hasBearerHeader: false,
     origin: request.headers.origin,
     referer: request.headers.referer,
     secFetchSite,

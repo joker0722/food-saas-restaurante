@@ -130,6 +130,7 @@ describe('Suíte de Regressão de Segurança — Hardening Completo', () => {
       status: 'IN_KITCHEN' as const,
       customerName: 'Maria Silva Souza',
       customerPhone: '11999998888',
+      customerLat:-23.4, customerLng:-46.7, courierLat:-23.5, courierLng:-46.6,
       deliveryAddress: 'Rua Secreta 420, Apto 12',
       deliveryNeighborhood: 'Centro',
       subtotalCents: 3890,
@@ -177,6 +178,8 @@ describe('Suíte de Regressão de Segurança — Hardening Completo', () => {
       expect(pub.customerPhone).toBeNull();
       expect(pub.deliveryAddress).toBe('Bairro Centro');
       expect(pub.tenantId).toBe('');
+      expect(pub.customerLat).toBeNull();
+      expect(pub.customerLng).toBeNull();
     });
 
     it('oculta pagamentos e dados pessoais do cliente para o papel KITCHEN', () => {
@@ -185,6 +188,9 @@ describe('Suíte de Regressão de Segurança — Hardening Completo', () => {
       expect(kitchenView.customerPhone).toBeNull();
       expect(kitchenView.deliveryAddress).toBeNull();
       expect(kitchenView.payments).toEqual([]);
+      expect(kitchenView.trackingToken).toBe('');
+      expect(kitchenView.courierLat).toBeNull();
+      expect(kitchenView.customerLat).toBeNull();
     });
   });
 
