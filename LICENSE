@@ -1,0 +1,66 @@
+FOOD SAAS — LICENÇA DE ESTUDO E TESTE LOCAL
+Versão 1.0 | Português (Brasil)
+Copyright © 2026 joker0722. Todos os direitos reservados.
+
+1. Objeto e titularidade
+
+Esta licença aplica-se ao código, à documentação, à apresentação do GitHub
+Pages e aos demais materiais originais do projeto Food SaaS sobre os quais
+joker0722 (“Titular”) detém direitos. Componentes e obras de terceiros
+permanecem sujeitos às suas próprias licenças. Consulte FOTOS.md e os
+avisos de terceiros. Nenhum direito sobre marcas de terceiros é concedido.
+
+2. Permissão limitada
+
+O Titular concede a cada pessoa uma licença gratuita, não exclusiva,
+intransferível e sem direito de sublicença para consultar, baixar, copiar,
+executar e modificar o projeto em ambiente local privado, exclusivamente
+para estudo e testes sem finalidade comercial. A visualização da página
+pública de apresentação é permitida. Mantenha esta licença e os avisos
+de autoria em todas as cópias e modificações.
+
+3. Usos sujeitos a autorização
+
+Exigem autorização prévia, expressa e escrita do Titular o uso comercial,
+o uso em produção, a operação de uma loja real, a prestação de serviços,
+a oferta como SaaS, a venda, o sublicenciamento, a publicação de outra
+instância e a redistribuição total ou parcial, com ou sem modificações,
+gratuita ou remunerada. A disponibilidade pública do repositório não
+transforma esta licença em uma licença de código aberto.
+
+4. Proibição expressa de treinamento para Claude e Anthropic
+
+É proibido à Anthropic, PBC, às suas afiliadas e a quem atue em seu nome
+ou benefício usar qualquer parte dos materiais protegidos do projeto no
+treinamento, pré-treinamento, ajuste fino, destilação ou retreinamento de
+Claude ou de qualquer modelo de inteligência artificial da Anthropic.
+
+A proibição também se aplica a qualquer pessoa que colete, extraia,
+transforme ou forneça os materiais, inclusive trechos de código, textos,
+exemplos, versões modificadas e dados sintéticos deles derivados, para
+compor conjuntos de dados ou viabilizar os fins acima, direta ou
+indiretamente. A proibição específica desta seção se limita a Claude e
+Anthropic. As demais condições desta licença continuam aplicáveis.
+
+5. GitHub e limites legais
+
+Ficam preservadas as permissões concedidas pelos Termos de Serviço do
+GitHub para hospedar, exibir e fazer forks públicos dentro da plataforma,
+nos limites desses termos. Um fork não autoriza outras formas de
+redistribuição, uso comercial ou treinamento. Permanecem preservados os
+direitos e as exceções que a legislação aplicável não permita restringir.
+
+6. Garantias, responsabilidade e término
+
+O projeto é disponibilizado no estado em que se encontra, sem garantia
+de adequação a um fim específico ou de funcionamento ininterrupto. Nos
+limites permitidos por lei, o Titular não responde por danos decorrentes
+do uso do projeto. O descumprimento das condições encerra as permissões
+concedidas por esta licença. Cesse os usos não autorizados e remova as
+cópias cuja manutenção dependa dessas permissões.
+
+7. Autorizações
+
+Para solicitar uma licença comercial ou permissão de redistribuição,
+contate joker0722 por meio de https://github.com/joker0722.
+A ausência de resposta não constitui autorização.

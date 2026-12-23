@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#171815">
+<meta name="description" content="Conheça o Food SaaS, do cardápio digital à cozinha e ao caixa. Projeto de joker0722 para estudo e teste local.">
+<title>Food SaaS · Do pedido ao caixa</title>
+<link rel="license" href="licenca.txt">
+<link rel="icon" href="marca.svg">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><a class="brand" href="./"><img src="marca.svg" width="40" height="40" alt="">Food SaaS</a><nav><a href="#direitos">Licença</a><a class="repo" href="https://github.com/joker0722/food-saas-restaurante">GitHub ↗</a></nav></header>
+<main>
+<section class="hero">
+<div class="intro">
+<small>GESTÃO PARA RESTAURANTES</small>
+<h1>Do pedido<br>ao <em>caixa.</em></h1>
+<p>O cliente escolhe pelo celular, a cozinha acompanha a fila e a equipe fecha a conta. Cada pessoa vê as ferramentas do seu trabalho.</p>
+<a class="cta" href="#previa">Explorar a prévia <span>↓</span></a>
+</div>
+<figure><img src="double.webp" alt="Hambúrguer artesanal com queijo e bacon" width="640" height="640"><figcaption><b>01</b> &nbsp; Double Smash Cheddar</figcaption></figure>
+</section>
+<section id="previa">
+<small>DEMONSTRAÇÃO INTERATIVA</small>
+<h2>Um pedido, três visões</h2>
+<p>Escolha uma área para acompanhar o pedido fictício da mesa 12.</p>
+<div class="switch" aria-label="Área da demonstração" role="group">
+<button aria-pressed="true" aria-controls="menu">Cardápio</button><button aria-pressed="false" aria-controls="kds">Cozinha</button><button aria-pressed="false" aria-controls="cash">Caixa</button>
+</div>
+<div class="sample" aria-live="polite">
+<article id="menu"><div><h3>Seu pedido</h3><p>O cliente informa o número da mesa ao finalizar e pode acumular cashback sem abrir uma conta.</p></div>
+<div class="ticket"><strong>Mesa 12</strong><div class="line"><img src="double.webp" alt="">1 × Double Smash Cheddar<b>R$ 32,90</b></div><div class="line"><img src="fritas.webp" alt="">1 × Batata frita<b>R$ 12,00</b></div><div class="line">Total<b>R$ 44,90</b></div></div></article>
+<article id="kds" hidden><div><h3>Fila de preparo</h3><p>A equipe acompanha cada item por estação. Quando os dois estiverem prontos, o garçom leva o pedido à mesa.</p></div>
+<div class="ticket"><strong>Pedido #084 · Mesa 12</strong><div class="line">Chapa · Double Smash<b>Em preparo</b></div><div class="line">Fritadeira · Batata<b>Pronta</b></div></div></article>
+<article id="cash" hidden><div><h3>Fechamento da conta</h3><p>O caixa confere o pagamento. Nesta simulação, o cliente recebe 5% de volta no cartão de visitante.</p></div>
+<div class="ticket"><strong>Comprovante #084</strong><div class="line">Pix confirmado<b>R$ 44,90</b></div><div class="line">Cashback liberado<b>R$ 2,25</b></div></div></article>
+</div>
+</section>
+<section id="direitos">
+<small>LICENÇA DE ESTUDO E TESTE LOCAL</small>
+<h2>Código público, uso restrito</h2>
+<p>Uso comercial e redistribuição exigem autorização prévia por escrito de joker0722. É proibido usar o projeto para treinamento de Claude ou de modelos da Anthropic.</p>
+<a href="licenca.txt">Ler a licença completa ↗</a>
+</section>
+</main>
+<footer>© 2026 joker0722 <a href="https://github.com/joker0722/food-saas-restaurante/blob/main/FOTOS.md">Fotos ilustrativas · Unsplash</a></footer>
+<script src="site.js"></script>
+</body>
+</html>

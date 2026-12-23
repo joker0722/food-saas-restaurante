@@ -1,0 +1,36 @@
+{
+  "name": "food-saas-platform",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@food-saas/api",
+    "dev:web": "npm run dev --workspace=@food-saas/web",
+    "dev:desktop": "npm run dev --workspace=@food-saas/desktop",
+    "dev:desktop:electron": "npm run dev:electron --workspace=@food-saas/desktop",
+    "build": "npm run build --workspace=@food-saas/shared && npm run build --workspace=@food-saas/api && npm run build --workspace=@food-saas/web && npm run build --workspace=@food-saas/desktop",
+    "test": "npm run test --workspace=@food-saas/api",
+    "db:generate": "npm run db:generate --workspace=@food-saas/api",
+    "db:migrate": "npm run db:migrate --workspace=@food-saas/api",
+    "db:push": "npm run db:push --workspace=@food-saas/api",
+    "db:seed": "npm run db:seed --workspace=@food-saas/api",
+    "setup:local": "node scripts/setup-local.cjs"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "esbuild@0.25.12": true,
+    "@prisma/engines@6.19.3": true,
+    "prisma@6.19.3": true,
+    "@prisma/client@6.19.3": true
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "joker0722",
+  "homepage": "https://joker0722.github.io/food-saas-restaurante/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joker0722/food-saas-restaurante.git"
+  }
+}

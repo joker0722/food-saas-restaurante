@@ -1,0 +1,10 @@
+{
+  "name": "Food SaaS — PDV, Cozinha KDS & Impressão",
+  "short_name": "FoodSaaS PDV",
+  "description": "Estação de Frente de Caixa (PDV), Monitor de Cozinha (KDS) e Impressão Térmica Automática",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#ea580c",
+  "icons": []
+}

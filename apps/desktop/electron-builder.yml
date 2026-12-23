@@ -1,0 +1,20 @@
+appId: com.foodsaas.desktop
+productName: Food SaaS PDV & KDS
+directories:
+  output: release
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+win:
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+mac:
+  target: dmg
+linux:
+  target: AppImage
