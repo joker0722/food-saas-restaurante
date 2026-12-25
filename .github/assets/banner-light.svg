@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 295" width="1200" height="295" fill="none" role="img" aria-label="Food SaaS — Gestão Omnichannel para Restaurantes: do cardápio QR à cozinha KDS, entrega GPS e PDV offline">
+  <defs>
+    <clipPath id="food-light-clip">
+      <rect x="0.5" y="0.5" width="1199" height="294" rx="20"/>
+    </clipPath>
+    <radialGradient id="food-light-warmth" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1010 148) rotate(160) scale(410 260)">
+      <stop offset="0" stop-color="#EA580C" stop-opacity="0.065"/>
+      <stop offset="0.55" stop-color="#EA580C" stop-opacity="0.018"/>
+      <stop offset="1" stop-color="#FAF8F4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="food-light-top-accent" x1="48" y1="0" x2="210" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#EA580C"/>
+      <stop offset="1" stop-color="#EA580C" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Warm Culinary Paper Canvas -->
+  <g clip-path="url(#food-light-clip)">
+    <rect x="0" y="0" width="1200" height="295" fill="#FAF8F4"/>
+    <rect x="0" y="0" width="1200" height="295" fill="url(#food-light-warmth)"/>
+    <!-- Subtle editorial cloche-inspired contour arcs -->
+    <circle cx="1185" cy="295" r="245" stroke="#EA580C" stroke-opacity="0.07" stroke-width="1"/>
+    <circle cx="1185" cy="295" r="185" stroke="#EA580C" stroke-opacity="0.045" stroke-width="1"/>
+    <!-- Warm top-left editorial hairline -->
+    <rect x="48" y="0" width="162" height="3" rx="1.5" fill="url(#food-light-top-accent)"/>
+  </g>
+
+  <!-- Outer Frame -->
+  <rect x="0.5" y="0.5" width="1199" height="294" rx="20" stroke="#E2DDD3" stroke-width="1"/>
+
+  <!-- LEFT COLUMN (x=48..740) -->
+  <!-- Faithful Cloche Mark (docs/marca.svg adapted cleanly to light accent) -->
+  <g transform="translate(48, 42) scale(1.05)">
+    <rect width="40" height="40" rx="13" fill="#EA580C"/>
+    <path d="M8 23h24M10 23a10 10 0 0 1 20 0M20 10v3M12 28h16" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" fill="none"/>
+  </g>
+
+  <!-- Eyebrow -->
+  <text x="104" y="67" fill="#EA580C" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="800" letter-spacing="1.5">GESTÃO OMNICHANNEL PARA RESTAURANTES</text>
+
+  <!-- Main Title -->
+  <text x="48" y="140" fill="#171815" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="40" font-weight="700" letter-spacing="-0.9">Food SaaS</text>
+
+  <!-- Subtitle -->
+  <text x="48" y="178" fill="#57534E" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="500">Do cardápio QR na mesa à cozinha (KDS), entrega GPS e PDV offline</text>
+
+  <!-- 4 Rounded Editorial Pills -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" text-anchor="middle">
+    <!-- Pill 1: Next.js + React -->
+    <rect x="48" y="214" width="146" height="34" rx="17" fill="#FFFFFF" stroke="#E2DDD3" stroke-width="1"/>
+    <text x="121" y="235.5" fill="#171815">Next.js + React</text>
+
+    <!-- Pill 2: Fastify 5 + Prisma -->
+    <rect x="204" y="214" width="164" height="34" rx="17" fill="#FFFFFF" stroke="#E2DDD3" stroke-width="1"/>
+    <text x="286" y="235.5" fill="#171815">Fastify 5 + Prisma</text>
+
+    <!-- Pill 3: Electron PDV -->
+    <rect x="378" y="214" width="126" height="34" rx="17" fill="#FFFFFF" stroke="#E2DDD3" stroke-width="1"/>
+    <text x="441" y="235.5" fill="#171815">Electron PDV</text>
+
+    <!-- Pill 4: Monorepo TS -->
+    <rect x="514" y="214" width="122" height="34" rx="17" fill="#FFFFFF" stroke="#E2DDD3" stroke-width="1"/>
+    <text x="575" y="235.5" fill="#171815">Monorepo TS</text>
+  </g>
+
+  <!-- RIGHT COLUMN — EDITORIAL JOURNEY TICKET PANEL (x=780..1152) -->
+  <g>
+    <rect x="780" y="28" width="372" height="239" rx="16" fill="#FFFFFF" stroke="#E2DDD3" stroke-width="1"/>
+
+    <!-- Journey Header -->
+    <text x="798" y="51" fill="#EA580C" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1.2">UM PEDIDO, TRÊS VISÕES</text>
+    <circle cx="1128" cy="47.5" r="3.5" fill="#EA580C"/>
+
+    <!-- Elevated Inner Ticket Card -->
+    <rect x="796" y="62" width="340" height="158" rx="12" fill="#F3EFE7" stroke="#E2DDD3" stroke-width="1"/>
+
+    <!-- Step 01 -->
+    <text x="814" y="83" fill="#EA580C" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1.0">01 · CARDÁPIO QR</text>
+    <text x="814" y="102" fill="#171815" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600">Mesa sem cadastro · Cashback</text>
+
+    <!-- Dashed Ticket Divider 1 -->
+    <line x1="814" y1="114" x2="1118" y2="114" stroke="#E2DDD3" stroke-width="1" stroke-dasharray="4 4"/>
+
+    <!-- Step 02 -->
+    <text x="814" y="135" fill="#EA580C" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1.0">02 · COZINHA KDS</text>
+    <text x="814" y="154" fill="#171815" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600">Fila por estação · SSE + GPS</text>
+
+    <!-- Dashed Ticket Divider 2 -->
+    <line x1="814" y1="167" x2="1118" y2="167" stroke="#E2DDD3" stroke-width="1" stroke-dasharray="4 4"/>
+
+    <!-- Step 03 -->
+    <text x="814" y="188" fill="#EA580C" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1.0">03 · CAIXA &amp; DRE</text>
+    <text x="814" y="207" fill="#171815" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600">PDV Offline · ESC/POS · Estoque</text>
+
+    <!-- Footer License Tag -->
+    <rect x="796" y="230" width="340" height="25" rx="12.5" fill="#FAF8F4" stroke="#E2DDD3" stroke-width="1"/>
+    <text x="966" y="246" text-anchor="middle" fill="#78716C" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.8" font-weight="700" letter-spacing="0.9">LICENÇA DE ESTUDO E TESTE LOCAL</text>
+  </g>
+</svg>
