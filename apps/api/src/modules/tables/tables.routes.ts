@@ -124,12 +124,19 @@ async function ensureQrTokenForTable(table: { id: string; qrToken: string | null
   return token;
 }
 
+const qrDataUrlCache = new Map<string, string>();
+
 async function buildQrDataUrl(qrUrl: string): Promise<string> {
-  return QRCode.toDataURL(qrUrl, {
+  const cached = qrDataUrlCache.get(qrUrl);
+  if (cached) return cached;
+  const dataUrl = await QRCode.toDataURL(qrUrl, {
     width: 320,
     margin: 2,
     color: { dark: '#09090b', light: '#ffffff' },
   });
+  if (qrDataUrlCache.size > 500) qrDataUrlCache.clear();
+  qrDataUrlCache.set(qrUrl, dataUrl);
+  return dataUrl;
 }
 
 export async function tablesRoutes(app: FastifyInstance) {

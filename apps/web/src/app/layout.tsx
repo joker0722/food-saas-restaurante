@@ -10,12 +10,12 @@ const jakarta = Plus_Jakarta_Sans({
   variable: '--font-jakarta',
 });
 
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#09090b' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0e0c0b' };
 
 export const metadata: Metadata = {
-  title: 'Food SaaS — Cardápio Digital & Gestão para Hamburguerias e Restaurantes',
+  title: 'MesaFlow · by WOW Systems — Plataforma Omnichannel para Restaurantes',
   description:
-    'Plataforma completa de alimentação com cardápio digital, checkout Pix, acompanhamento GPS em tempo real, KDS e PDV.',
+    'MesaFlow by WOW Systems: cardápio digital, pedidos na mesa via QR, cozinha KDS em tempo real, entregas com GPS, PDV desktop offline e gestão financeira DRE.',
   manifest: '/manifest.json',
 };
 

@@ -329,9 +329,41 @@ export function DigitalMenuClient({ slug }: { slug: string }) {
   };
 
   const adjustQuantity = (uid: string, delta: number) => {
-    setCart(prev => prev.map(item => item.uid === uid
-      ? {...item, quantity: Math.min(50, Math.max(1, item.quantity + delta))}
-      : item));
+    setCart((prev) =>
+      prev
+        .map((item) =>
+          item.uid === uid
+            ? { ...item, quantity: Math.min(50, item.quantity + delta) }
+            : item
+        )
+        .filter((item) => item.quantity > 0)
+    );
+  };
+
+  const quickAddDirect = (product: ProductDTO) => {
+    const hasRequired = product.allowHalfAndHalf || product.modifierGroups.some((g) => g.minSelect > 0);
+    if (hasRequired) {
+      openProductModal(product);
+      return;
+    }
+    const existing = cart.find(
+      (item) => item.product.id === product.id && !item.notes && !item.selectedModifiers.length
+    );
+    if (existing) {
+      adjustQuantity(existing.uid, 1);
+      return;
+    }
+    setCart((prev) => [
+      ...prev,
+      {
+        uid: `${product.id}_${Date.now()}`,
+        product,
+        quantity: 1,
+        notes: '',
+        selectedModifiers: [],
+        unitTotalCents: product.priceCents,
+      },
+    ]);
   };
 
   const quickAddUpsell = (product: ProductDTO) => {
@@ -637,8 +669,18 @@ export function DigitalMenuClient({ slug }: { slug: string }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar burger, pizza, borda ou bebida..."
-              className="w-full rounded-2xl border border-zinc-800 bg-zinc-900/80 py-3 pl-11 pr-4 text-sm text-white placeholder-zinc-500 backdrop-blur-md transition focus:border-orange-500 focus:bg-zinc-900 focus:outline-none"
+              className="w-full rounded-2xl border border-zinc-800 bg-zinc-900/80 py-3 pl-11 pr-10 text-sm text-white placeholder-zinc-500 backdrop-blur-md transition focus:border-orange-500 focus:bg-zinc-900 focus:outline-none"
             />
+            {search && (
+              <button
+                type="button"
+                aria-label="Limpar busca"
+                onClick={() => setSearch('')}
+                className="absolute right-3 top-3 rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -811,40 +853,95 @@ export function DigitalMenuClient({ slug }: { slug: string }) {
                     </button>
                   ) : (
                     <div className="grid gap-4 sm:grid-cols-2">
-                      {filtered.map((prod) => (
-                        <button
-                          key={prod.id}
-                          onClick={() => openProductModal(prod)}
-                          className="group flex items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:border-zinc-700 hover:bg-zinc-900"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <h3 className="text-sm font-extrabold text-white group-hover:text-orange-300">
-                                {prod.name}
-                              </h3>
-                              {prod.isCombo && (
-                                <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">
-                                  COMBO
-                                </span>
+                      {filtered.map((prod) => {
+                        const simpleCartItem = cart.find(
+                          (item) =>
+                            item.product.id === prod.id &&
+                            !item.notes &&
+                            item.selectedModifiers.length === 0
+                        );
+                        const canQuickAdd =
+                          !prod.allowHalfAndHalf &&
+                          prod.modifierGroups.every((g) => g.minSelect === 0);
+                        return (
+                          <div
+                            key={prod.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => openProductModal(prod)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                openProductModal(prod);
+                              }
+                            }}
+                            className="group flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:border-zinc-700 hover:bg-zinc-900"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <h3 className="text-sm font-extrabold text-white group-hover:text-orange-300">
+                                  {prod.name}
+                                </h3>
+                                {prod.isCombo && (
+                                  <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">
+                                    COMBO
+                                  </span>
+                                )}
+                              </div>
+                              {prod.description && (
+                                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-zinc-400">
+                                  {prod.description}
+                                </p>
                               )}
+                              <div className="mt-3 flex items-center justify-between">
+                                <span className="text-base font-black text-emerald-400">
+                                  {formatBRL(prod.priceCents)}
+                                </span>
+                                {simpleCartItem ? (
+                                  <div
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="inline-flex items-center gap-1.5 rounded-full border border-orange-500/40 bg-zinc-950 p-0.5"
+                                  >
+                                    <button
+                                      type="button"
+                                      aria-label={`Remover 1 ${prod.name}`}
+                                      onClick={() => adjustQuantity(simpleCartItem.uid, -1)}
+                                      className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-zinc-800 text-white hover:bg-zinc-700"
+                                    >
+                                      <Minus className="h-3.5 w-3.5" />
+                                    </button>
+                                    <span className="min-w-[1.25rem] text-center text-xs font-black text-white">
+                                      {simpleCartItem.quantity}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      aria-label={`Adicionar mais 1 ${prod.name}`}
+                                      onClick={() => adjustQuantity(simpleCartItem.uid, 1)}
+                                      className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-orange-600 text-white hover:bg-orange-500"
+                                    >
+                                      <Plus className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    aria-label={canQuickAdd ? `Adicionar ${prod.name} em 1 clique` : `Personalizar ${prod.name}`}
+                                    title={canQuickAdd ? 'Adicionar em 1 clique' : 'Escolher opções'}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      quickAddDirect(prod);
+                                    }}
+                                    className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-orange-600/20 text-orange-400 transition hover:bg-orange-600 hover:text-white group-hover:bg-orange-600 group-hover:text-white"
+                                  >
+                                    <Plus className="h-4 w-4" />
+                                  </button>
+                                )}
+                              </div>
                             </div>
-                            {prod.description && (
-                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-zinc-400">
-                                {prod.description}
-                              </p>
-                            )}
-                            <div className="mt-3 flex items-center justify-between">
-                              <span className="text-base font-black text-emerald-400">
-                                {formatBRL(prod.priceCents)}
-                              </span>
-                              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-orange-600/20 text-orange-400 transition group-hover:bg-orange-600 group-hover:text-white">
-                                <Plus className="h-4 w-4" />
-                              </span>
-                            </div>
+                            <ProductVisualThumb product={prod} />
                           </div>
-                          <ProductVisualThumb product={prod} />
-                        </button>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </section>
@@ -925,7 +1022,8 @@ export function DigitalMenuClient({ slug }: { slug: string }) {
           </div>
 
           <div className="mt-8 border-t border-zinc-800/70 pt-5 text-center text-[11px] text-zinc-500">
-            © {new Date().getFullYear()} {menu.tenant.name}. Todos os direitos reservados.
+            © {new Date().getFullYear()} {menu.tenant.name}. Todos os direitos reservados · Tecnologia{' '}
+            <strong className="text-orange-400">MesaFlow</strong> by WOW Systems.
           </div>
         </div>
       </footer>
@@ -933,21 +1031,33 @@ export function DigitalMenuClient({ slug }: { slug: string }) {
       {/* Barra Flutuante Inferior do Carrinho */}
       {totalItemsCount > 0 && !cartOpen && (
         <div className="floating-bag fixed inset-x-0 bottom-4 z-40 mx-auto max-w-xl px-4">
-          <button
-            onClick={() => {
-              setCheckoutStep('CART');
-              setCartOpen(true);
-            }}
-            className="flex w-full items-center justify-between rounded-2xl border border-orange-400/30 bg-gradient-to-r from-orange-600 to-amber-600 px-5 py-3.5 text-white shadow-2xl shadow-orange-950/60 transition hover:brightness-110"
-          >
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-black/25 text-xs font-black">
-                {totalItemsCount}
-              </span>
-              <span className="text-sm font-extrabold">Ver sacola</span>
-            </div>
-            <span className="text-base font-black">{formatBRL(subtotalCents)}</span>
-          </button>
+          <div className="flex w-full items-center gap-2 rounded-2xl border border-orange-400/30 bg-gradient-to-r from-orange-600 to-amber-600 p-1.5 text-white shadow-2xl shadow-orange-950/60">
+            <button
+              onClick={() => {
+                setCheckoutStep('CART');
+                setCartOpen(true);
+              }}
+              className="flex flex-1 items-center justify-between rounded-xl px-3.5 py-2 transition hover:bg-black/15"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-black/25 text-xs font-black">
+                  {totalItemsCount}
+                </span>
+                <span className="text-sm font-extrabold">Sacola</span>
+              </div>
+              <span className="text-base font-black">{formatBRL(subtotalCents)}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCheckoutStep('CHECKOUT');
+                setCartOpen(true);
+              }}
+              className="shrink-0 rounded-xl bg-zinc-950/90 px-4 py-2.5 text-xs font-black text-orange-300 transition hover:bg-zinc-950 hover:text-white"
+            >
+              Finalizar →
+            </button>
+          </div>
         </div>
       )}
 

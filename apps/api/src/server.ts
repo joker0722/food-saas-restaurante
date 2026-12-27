@@ -18,7 +18,7 @@ async function bootstrap() {
   process.on('SIGTERM', shutdown);
 
   await app.listen({ port: env.PORT, host: env.HOST });
-  console.log(`🚀 Food SaaS API rodando em http://${env.HOST}:${env.PORT} (Pix: ${env.PIX_PROVIDER})`);
+  console.log(`🚀 MesaFlow API (by WOW Systems) rodando em http://${env.HOST}:${env.PORT} (Pix: ${env.PIX_PROVIDER})`);
 }
 
 bootstrap().catch((err) => {

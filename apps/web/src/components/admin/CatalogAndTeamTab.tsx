@@ -3,7 +3,7 @@ import { FoodArt } from '@/components/FoodArt';
 
 import { useCallback, useEffect, useState } from 'react';
 import { formatBRL, USER_ROLE_LABELS, type UserRole } from '@food-saas/shared';
-import { Plus, Power, Save, ShieldOff, Store, UserPlus, Users } from 'lucide-react';
+import { Plus, Power, Save, Search, ShieldOff, Store, UserPlus, Users } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { RolePermissionsPanel } from './RolePermissionsPanel';
 
@@ -61,6 +61,7 @@ export function CatalogAndTeamTab({
   const [prodCatId, setProdCatId] = useState('');
   const [prodIsCombo, setProdIsCombo] = useState(false);
   const [prodHalfHalf, setProdHalfHalf] = useState(false);
+  const [prodSearch, setProdSearch] = useState('');
 
   // Form Funcionário
   const [staffName, setStaffName] = useState('');
@@ -85,16 +86,27 @@ export function CatalogAndTeamTab({
     load().catch(console.error);
   }, [load]);
 
-  const saveSettings = async () => {
-    if (!settings) return;
+  const saveSettings = async (override?: TenantSettings) => {
+    const payload = override ?? settings;
+    if (!payload) return;
     await apiFetch('/api/v1/tenants/settings', {
       method: 'PATCH',
       auth: true,
-      body: JSON.stringify(settings),
+      body: JSON.stringify(payload),
     });
     setMsg('Configurações da loja atualizadas!');
     setTimeout(() => setMsg(null), 2500);
-    await onRefreshAll();
+  };
+
+  const toggleStoreOpenNow = async () => {
+    if (!settings) return;
+    const next = { ...settings, isOpen: !settings.isOpen };
+    setSettings(next);
+    try {
+      await saveSettings(next);
+    } catch {
+      setSettings(settings);
+    }
   };
 
   const createProduct = async (e: React.FormEvent) => {
@@ -114,17 +126,27 @@ export function CatalogAndTeamTab({
     });
     setProdName('');
     await load();
-    await onRefreshAll();
+    void onRefreshAll();
   };
 
   const toggleProductAvailability = async (productId: string, current: boolean) => {
-    await apiFetch(`/api/v1/catalog/products/${productId}`, {
-      method: 'PATCH',
-      auth: true,
-      body: JSON.stringify({ isAvailable: !current }),
-    });
-    await load();
-    await onRefreshAll();
+    // Atualização otimista instantânea em 1 clique
+    setCategories((prev) =>
+      prev.map((c) => ({
+        ...c,
+        products: c.products.map((p) => (p.id === productId ? { ...p, isAvailable: !current } : p)),
+      }))
+    );
+    try {
+      await apiFetch(`/api/v1/catalog/products/${productId}`, {
+        method: 'PATCH',
+        auth: true,
+        body: JSON.stringify({ isAvailable: !current }),
+      });
+    } catch (err) {
+      await load();
+      alert(err instanceof Error ? err.message : 'Erro ao atualizar produto');
+    }
   };
 
   const createStaff = async (e: React.FormEvent) => {
@@ -152,26 +174,31 @@ export function CatalogAndTeamTab({
   };
 
   const changeRole = async (id: string, role: string) => {
+    const prev = staff;
+    setStaff((list) => list.map((u) => (u.id === id ? { ...u, role: role as UserRole } : u)));
     try {
       await apiFetch('/api/v1/team/users/' + id, {
         method: 'PATCH', auth: true, body: JSON.stringify({ role }),
       });
-      await load();
       setMsg('Perfil atualizado. A pessoa verá as novas áreas ao reabrir o app.');
+      setTimeout(() => setMsg(null), 2500);
     } catch (err) {
+      setStaff(prev);
       alert(err instanceof Error ? err.message : 'Não foi possível trocar o perfil');
     }
   };
 
   const toggleStaffActive = async (userId: string, isActive: boolean) => {
+    const prev = staff;
+    setStaff((list) => list.map((u) => (u.id === userId ? { ...u, isActive: !isActive } : u)));
     try {
       await apiFetch(`/api/v1/team/users/${userId}`, {
         method: 'PATCH',
         auth: true,
         body: JSON.stringify({ isActive: !isActive }),
       });
-      await load();
     } catch (err) {
+      setStaff(prev);
       alert(err instanceof Error ? err.message : 'Erro ao alterar status');
     }
   };
@@ -192,11 +219,12 @@ export function CatalogAndTeamTab({
               <Store className="h-4 w-4 text-orange-400" /> Operação da Loja, Cashback & Regras
             </h2>
             <button
-              onClick={() => setSettings({ ...settings, isOpen: !settings.isOpen })}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black ${
+              onClick={toggleStoreOpenNow}
+              title="Salva imediatamente em 1 clique"
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
                 settings.isOpen
-                  ? 'bg-emerald-600/20 text-emerald-300'
-                  : 'bg-red-600/20 text-red-300'
+                  ? 'bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600/30'
+                  : 'bg-red-600/20 text-red-300 hover:bg-red-600/30'
               }`}
             >
               <Power className="h-3.5 w-3.5" />
@@ -276,7 +304,7 @@ export function CatalogAndTeamTab({
             </label>
 
             <button
-              onClick={saveSettings}
+              onClick={() => void saveSettings()}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white hover:bg-emerald-500"
             >
               <Save className="h-3.5 w-3.5" /> Salvar Configurações
@@ -345,9 +373,26 @@ export function CatalogAndTeamTab({
             </div>
           </form>
 
-          <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+          <div className="relative mb-2.5">
+            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
+            <input
+              value={prodSearch}
+              onChange={(e) => setProdSearch(e.target.value)}
+              placeholder="Filtrar produto para pausar/ativar..."
+              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 py-1.5 pl-8 pr-3 text-xs text-white focus:border-orange-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
             {categories.flatMap((c) =>
-              c.products.map((p) => (
+              c.products
+                .filter(
+                  (p) =>
+                    !prodSearch.trim() ||
+                    p.name.toLowerCase().includes(prodSearch.trim().toLowerCase()) ||
+                    c.name.toLowerCase().includes(prodSearch.trim().toLowerCase())
+                )
+                .map((p) => (
                 <div
                   key={p.id}
                   className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-xs"

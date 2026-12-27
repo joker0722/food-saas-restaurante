@@ -169,12 +169,13 @@ export function TablesAndCouriersTab() {
     setSplitInputReais('');
   };
 
-  const closeBill = async () => {
+  const closeBill = async (directMethod?: PaymentMethod) => {
     if (!selectedTable || selectedTable.balanceDueCents <= 0) return;
+    const methodToUse = directMethod ?? closeMethod;
     const paymentsPayload =
-      splitPayments.length > 0
+      !directMethod && splitPayments.length > 0
         ? splitPayments
-        : [{ method: closeMethod, amountCents: selectedTable.balanceDueCents }];
+        : [{ method: methodToUse, amountCents: selectedTable.balanceDueCents }];
 
     const sum = paymentsPayload.reduce((s, p) => s + p.amountCents, 0);
     if (sum < selectedTable.balanceDueCents) {
@@ -195,7 +196,7 @@ export function TablesAndCouriersTab() {
       setSplitPayments([]);
       setCashReceivedReais('');
       await load();
-      flash(`Conta da ${selectedTable.code} paga e mesa liberada!`);
+      flash(`Conta da ${selectedTable.code} paga (${METHOD_LABELS[methodToUse]}) e mesa liberada!`);
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Erro ao fechar conta da mesa');
     }
@@ -562,19 +563,27 @@ export function TablesAndCouriersTab() {
                     </div>
                   </div>
 
-                  {/* Pagamento (Único ou Dividido + Troco) */}
+                  {/* Pagamento (1 Clique ou Dividido + Troco) */}
                   <div className="space-y-2.5 rounded-xl border border-emerald-500/30 bg-zinc-950/80 p-3.5">
-                    <p className="text-xs font-black text-white">Receber Pagamento da Mesa</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-black text-white">Receber em 1 Clique</p>
+                      <span className="text-[10px] text-zinc-400">Quita e libera a mesa na hora</span>
+                    </div>
                     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                       {(['PIX', 'CREDIT_CARD', 'DEBIT_CARD', 'CASH'] as const).map((m) => (
                         <button
                           key={m}
                           type="button"
-                          onClick={() => setCloseMethod(m)}
-                          className={`rounded-lg border py-1.5 text-[11px] font-bold ${
+                          onClick={() => {
+                            setCloseMethod(m);
+                            if (splitPayments.length === 0 && m !== 'CASH') {
+                              void closeBill(m);
+                            }
+                          }}
+                          className={`rounded-lg border py-2 text-[11px] font-bold transition ${
                             closeMethod === m
                               ? 'border-emerald-500 bg-emerald-500/20 text-emerald-200'
-                              : 'border-zinc-800 bg-zinc-900 text-zinc-400'
+                              : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-emerald-500/60 hover:text-white'
                           }`}
                         >
                           {METHOD_LABELS[m]}
@@ -583,18 +592,37 @@ export function TablesAndCouriersTab() {
                     </div>
 
                     {closeMethod === 'CASH' && (
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <input
-                          value={cashReceivedReais}
-                          onChange={(e) => setCashReceivedReais(e.target.value)}
-                          placeholder="Valor recebido em dinheiro (ex.: 100)"
-                          className="flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-white"
-                        />
-                        {cashChangeCents > 0 && (
-                          <span className="font-black text-amber-300">
-                            Troco: {formatBRL(cashChangeCents)}
-                          </span>
-                        )}
+                      <div className="space-y-1.5 text-xs">
+                        <div className="flex flex-wrap gap-1">
+                          {[
+                            { label: 'Exato', val: (selectedTable.balanceDueCents / 100).toFixed(2).replace('.', ',') },
+                            { label: 'R$ 50', val: '50' },
+                            { label: 'R$ 100', val: '100' },
+                            { label: 'R$ 200', val: '200' },
+                          ].map((p) => (
+                            <button
+                              key={p.label}
+                              type="button"
+                              onClick={() => setCashReceivedReais(p.val)}
+                              className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-bold text-zinc-300 hover:border-amber-400 hover:text-white"
+                            >
+                              {p.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <input
+                            value={cashReceivedReais}
+                            onChange={(e) => setCashReceivedReais(e.target.value)}
+                            placeholder="Valor recebido em dinheiro (ex.: 100)"
+                            className="flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-white"
+                          />
+                          {cashChangeCents > 0 && (
+                            <span className="font-black text-amber-300">
+                              Troco: {formatBRL(cashChangeCents)}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     )}
 
@@ -639,7 +667,7 @@ export function TablesAndCouriersTab() {
                     )}
 
                     <button
-                      onClick={closeBill}
+                      onClick={() => void closeBill()}
                       className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-black text-white hover:bg-emerald-500"
                     >
                       <CheckCircle2 className="h-4 w-4" /> Confirmar Pagamento (

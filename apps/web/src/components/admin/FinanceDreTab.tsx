@@ -108,17 +108,29 @@ export function FinanceDreTab() {
   };
 
   const toggleExpensePaid = async (id: string, isPaid: boolean) => {
-    await apiFetch(`/api/v1/finance/expenses/${id}`, {
-      method: 'PATCH',
-      auth: true,
-      body: JSON.stringify({ isPaid: !isPaid }),
-    });
-    await load();
+    const prev = expenses;
+    setExpenses((list) => list.map((e) => (e.id === id ? { ...e, isPaid: !isPaid } : e)));
+    try {
+      await apiFetch(`/api/v1/finance/expenses/${id}`, {
+        method: 'PATCH',
+        auth: true,
+        body: JSON.stringify({ isPaid: !isPaid }),
+      });
+      void load();
+    } catch {
+      setExpenses(prev);
+    }
   };
 
   const deleteExpense = async (id: string) => {
-    await apiFetch(`/api/v1/finance/expenses/${id}`, { method: 'DELETE', auth: true });
-    await load();
+    const prev = expenses;
+    setExpenses((list) => list.filter((e) => e.id !== id));
+    try {
+      await apiFetch(`/api/v1/finance/expenses/${id}`, { method: 'DELETE', auth: true });
+      void load();
+    } catch {
+      setExpenses(prev);
+    }
   };
 
   return (

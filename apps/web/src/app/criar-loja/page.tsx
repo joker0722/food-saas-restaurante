@@ -67,7 +67,7 @@ export default function CreateStorePage() {
         <div className="mb-6 flex items-center gap-2.5 text-orange-400">
           <Flame className="h-7 w-7" />
           <div>
-            <h1 className="text-2xl font-black text-white">Crie sua Loja no Food SaaS</h1>
+            <h1 className="text-2xl font-black text-white">Crie sua Loja no MesaFlow</h1>
             <p className="text-xs text-zinc-400">
               14 dias grátis sem comissão por pedido · Cardápio Pix + PDV + KDS + Margem/DRE
             </p>

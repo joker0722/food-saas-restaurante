@@ -127,7 +127,7 @@ export function DownloadsTab({ slug }: { slug: string }) {
     const url = `${API_URL}/api/v1/downloads/desktop-installer`;
     const a = document.createElement('a');
     a.href = url;
-    a.download = info?.fileName ?? 'FoodSaaS-PDV-Cozinha-Windows.zip';
+    a.download = info?.fileName ?? 'MesaFlow-PDV-Cozinha-Windows.zip';
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -165,7 +165,7 @@ export function DownloadsTab({ slug }: { slug: string }) {
 
   const testPrintConnected = async (p: DiscoveredPrinter) => {
     const sample = [
-      'FOOD SAAS - TESTE DE IMPRESSAO',
+      'MESAFLOW (WOW SYSTEMS) - TESTE DE IMPRESSAO',
       '------------------------------------------',
       'PEDIDO #999 | CANAL: DELIVERY',
       '1x Double Smash Cheddar',

@@ -19,6 +19,7 @@ import {
   Trash2,
   Users,
   UtensilsCrossed,
+  X,
 } from 'lucide-react';
 import { triggerCookieConsentIfNeeded } from '@/components/CookieConsentBanner';
 import { apiFetch, logoutSession, setStoredAuth } from '@/lib/api';
@@ -83,6 +84,8 @@ export default function WaiterMobileAppPage() {
 
   // Carrinho de pedido / extras tirado pelo garçom
   const [search, setSearch] = useState('');
+  const [activeCatId, setActiveCatId] = useState<string>('ALL');
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [cart, setCart] = useState<
     Record<
       string,
@@ -107,10 +110,19 @@ export default function WaiterMobileAppPage() {
     setTimeout(() => setNotice(null), 4000);
   };
 
-  const loadAll = useCallback(async () => {
+  const loadTables = useCallback(async (force = false) => {
+    const tbl = await apiFetch<WaiterTableRow[]>('/api/v1/tables', { auth: true, skipCache: force });
+    setTables(tbl);
+  }, []);
+
+  const loadAll = useCallback(async (force = false) => {
     const [tbl, cat] = await Promise.all([
-      apiFetch<WaiterTableRow[]>('/api/v1/tables', { auth: true }),
-      apiFetch<{ categories: CatalogCategory[] }>('/api/v1/catalog', { auth: true }),
+      apiFetch<WaiterTableRow[]>('/api/v1/tables', { auth: true, skipCache: force }),
+      apiFetch<{ categories: CatalogCategory[] }>('/api/v1/catalog', {
+        auth: true,
+        ttlMs: 60_000,
+        skipCache: force,
+      }),
     ]);
     setTables(tbl);
     setCategories(cat.categories ?? []);
@@ -119,6 +131,7 @@ export default function WaiterMobileAppPage() {
   useEffect(() => {
     apiFetch<{ user: Staff }>('/api/v1/auth/me', {
       auth: true,
+      ttlMs: 30_000,
     })
       .then((res) => {
         if (!can(res.user, 'manage_tables_waiter')) return window.location.replace(staffHome(res.user));
@@ -131,9 +144,10 @@ export default function WaiterMobileAppPage() {
 
   useEffect(() => {
     if (!user) return;
-    const timer = setInterval(() => loadAll().catch(() => undefined), 6000);
+    // Atualiza apenas as mesas periodicamente (evita recarregar catálogo inteiro a cada 6s)
+    const timer = setInterval(() => loadTables(true).catch(() => undefined), 6000);
     return () => clearInterval(timer);
-  }, [user, loadAll]);
+  }, [user, loadTables]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -207,7 +221,7 @@ export default function WaiterMobileAppPage() {
       });
       setCart({});
       setOrderNotes('');
-      await loadAll();
+      await loadTables(true);
       setTableTab('ITEMS');
       flash(`Pedido enviado para a cozinha (${selectedTable.code})!`);
     } catch (err) {
@@ -219,15 +233,27 @@ export default function WaiterMobileAppPage() {
 
   const removeTableItem = async (itemId: string, productName: string) => {
     if (!selectedTable) return;
-    if (!confirm(`Retirar "${productName}" da comanda da ${selectedTable.code}?`)) return;
+    if (confirmRemoveId !== itemId) {
+      setConfirmRemoveId(itemId);
+      setTimeout(() => setConfirmRemoveId((cur) => (cur === itemId ? null : cur)), 3500);
+      return;
+    }
+    setConfirmRemoveId(null);
+    const prevTables = tables;
+    setTables((prev) =>
+      prev.map((t) =>
+        t.id === selectedTable.id ? { ...t, items: t.items.filter((i) => i.id !== itemId) } : t
+      )
+    );
     try {
       await apiFetch(`/api/v1/tables/${selectedTable.id}/items/${itemId}`, {
         method: 'DELETE',
         auth: true,
       });
-      await loadAll();
+      await loadTables(true);
       flash(`Item "${productName}" retirado da comanda!`);
     } catch (err) {
+      setTables(prevTables);
       alert(err instanceof Error ? err.message : 'Erro ao retirar item');
     }
   };
@@ -239,12 +265,15 @@ export default function WaiterMobileAppPage() {
     setSplitVal('');
   };
 
-  const closeTableBill = async () => {
+  const closeTableBill = async (directMethod?: PaymentMethod) => {
     if (!selectedTable) return;
-    const paymentsPayload = selectedTable.balanceDueCents===0?[]:
-      splitPayments.length > 0
-        ? splitPayments
-        : [{ method: payMethod, amountCents: selectedTable.balanceDueCents }];
+    const methodToUse = directMethod ?? payMethod;
+    const paymentsPayload =
+      selectedTable.balanceDueCents === 0
+        ? []
+        : !directMethod && splitPayments.length > 0
+          ? splitPayments
+          : [{ method: methodToUse, amountCents: selectedTable.balanceDueCents }];
 
     const sum = paymentsPayload.reduce((s, p) => s + p.amountCents, 0);
     if (sum < selectedTable.balanceDueCents) {
@@ -253,17 +282,24 @@ export default function WaiterMobileAppPage() {
     }
 
     try {
-      const result=await apiFetch<{receiptCode?:string}>(`/api/v1/tables/${selectedTable.id}/close-bill`, {
-        method: 'POST',
-        auth: true,
-        body: JSON.stringify({ payments: paymentsPayload }),
-      });
-      if(result.receiptCode)window.prompt('Entregue ao cliente o código privado de cashback dos itens lançados pelo garçom',result.receiptCode);
+      const result = await apiFetch<{ receiptCode?: string }>(
+        `/api/v1/tables/${selectedTable.id}/close-bill`,
+        {
+          method: 'POST',
+          auth: true,
+          body: JSON.stringify({ payments: paymentsPayload }),
+        }
+      );
+      if (result.receiptCode)
+        window.prompt(
+          'Entregue ao cliente o código privado de cashback dos itens lançados pelo garçom',
+          result.receiptCode
+        );
       setSplitPayments([]);
       setCashGiven('');
-      await loadAll();
+      await loadTables(true);
       setSelectedTableId(null);
-      flash(`Conta da ${selectedTable.code} recebida e mesa liberada!`);
+      flash(`Conta da ${selectedTable.code} recebida (${METHOD_LABELS[methodToUse]}) e mesa liberada!`);
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Erro ao receber conta');
     }
@@ -388,7 +424,7 @@ export default function WaiterMobileAppPage() {
               </button>
             )}
             <button
-              onClick={() => loadAll()}
+              onClick={() => loadAll(true)}
               className="rounded-lg border border-zinc-800 bg-zinc-900 p-2 text-zinc-300"
               aria-label="Atualizar"
             >
@@ -539,11 +575,54 @@ export default function WaiterMobileAppPage() {
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Buscar item do cardápio..."
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2.5 pl-10 pr-3 text-sm text-white"
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2.5 pl-10 pr-9 text-sm text-white"
                   />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch('')}
+                      aria-label="Limpar busca"
+                      className="absolute right-2.5 top-2.5 rounded-md p-1 text-zinc-400 hover:text-white"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
 
-                {categories.map((cat) => {
+                {/* Filtro rápido por categoria (1 toque) */}
+                {categories.length > 1 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveCatId('ALL')}
+                      className={`rounded-lg px-2.5 py-1.5 text-xs font-bold ${
+                        activeCatId === 'ALL'
+                          ? 'bg-orange-600 text-white'
+                          : 'bg-zinc-900 text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      Todos
+                    </button>
+                    {categories.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setActiveCatId(c.id)}
+                        className={`rounded-lg px-2.5 py-1.5 text-xs font-bold ${
+                          activeCatId === c.id
+                            ? 'bg-orange-600 text-white'
+                            : 'bg-zinc-900 text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {c.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {categories
+                  .filter((cat) => activeCatId === 'ALL' || cat.id === activeCatId)
+                  .map((cat) => {
                   const prods = cat.products.filter(
                     (p) =>
                       p.isAvailable &&
@@ -561,7 +640,20 @@ export default function WaiterMobileAppPage() {
                         return (
                           <div
                             key={p.id}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/70 p-3"
+                            onClick={() => updateCart(p, 1)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                updateCart(p, 1);
+                              }
+                            }}
+                            className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border p-3 transition ${
+                              qty > 0
+                                ? 'border-orange-500/60 bg-orange-500/10'
+                                : 'border-zinc-800 bg-zinc-900/70 hover:border-zinc-700'
+                            }`}
                           >
                             <FoodArt product={p} className="size-12 shrink-0 rounded-lg"/>
                             <div className="min-w-0 flex-1">
@@ -572,14 +664,22 @@ export default function WaiterMobileAppPage() {
                             </div>
                             {qty === 0 ? (
                               <button
-                                onClick={() => updateCart(p, 1)}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  updateCart(p, 1);
+                                }}
                                 className="shrink-0 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-black text-white"
                               >
                                 + Add
                               </button>
                             ) : (
-                              <div className="flex shrink-0 items-center gap-1.5 rounded-lg border border-orange-500/40 bg-zinc-950 p-1">
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="flex shrink-0 items-center gap-1.5 rounded-lg border border-orange-500/40 bg-zinc-950 p-1"
+                              >
                                 <button
+                                  type="button"
                                   onClick={() => updateCart(p, -1)}
                                   className="rounded bg-zinc-800 p-1 text-white"
                                 >
@@ -587,6 +687,7 @@ export default function WaiterMobileAppPage() {
                                 </button>
                                 <span className="w-5 text-center text-xs font-black">{qty}</span>
                                 <button
+                                  type="button"
                                   onClick={() => updateCart(p, 1)}
                                   className="rounded bg-orange-600 p-1 text-white"
                                 >
@@ -632,9 +733,14 @@ export default function WaiterMobileAppPage() {
                       </div>
                       <button
                         onClick={() => removeTableItem(it.id, it.productName)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-300 hover:bg-red-500/20"
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                          confirmRemoveId === it.id
+                            ? 'border-red-500 bg-red-600 text-white'
+                            : 'border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20'
+                        }`}
                       >
-                        <Trash2 className="h-3.5 w-3.5" /> Retirar
+                        <Trash2 className="h-3.5 w-3.5" />{' '}
+                        {confirmRemoveId === it.id ? 'Confirmar?' : 'Retirar'}
                       </button>
                     </div>
                   ))
@@ -678,18 +784,27 @@ export default function WaiterMobileAppPage() {
                     </div>
 
                     <div className="space-y-3 rounded-2xl border border-emerald-500/30 bg-zinc-900 p-4">
-                      <p className="text-xs font-black uppercase text-zinc-300">
-                        Receber na Mesa ({selectedTable.code})
-                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-black uppercase text-zinc-300">
+                          Receber em 1 Clique ({selectedTable.code})
+                        </p>
+                        <span className="text-[10px] text-zinc-400">Toque para quitar na hora</span>
+                      </div>
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {(['PIX', 'CREDIT_CARD', 'DEBIT_CARD', 'CASH'] as const).map((m) => (
                           <button
                             key={m}
-                            onClick={() => setPayMethod(m)}
-                            className={`rounded-xl border py-2 text-xs font-bold ${
+                            type="button"
+                            onClick={() => {
+                              setPayMethod(m);
+                              if (splitPayments.length === 0 && m !== 'CASH') {
+                                void closeTableBill(m);
+                              }
+                            }}
+                            className={`rounded-xl border py-2.5 text-xs font-bold transition ${
                               payMethod === m
                                 ? 'border-emerald-500 bg-emerald-500/20 text-emerald-200'
-                                : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+                                : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-emerald-500/60 hover:text-white'
                             }`}
                           >
                             {METHOD_LABELS[m]}
@@ -698,18 +813,37 @@ export default function WaiterMobileAppPage() {
                       </div>
 
                       {payMethod === 'CASH' && (
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <input
-                            value={cashGiven}
-                            onChange={(e) => setCashGiven(e.target.value)}
-                            placeholder="Valor recebido (R$)"
-                            className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-white"
-                          />
-                          {cashChangeCents > 0 && (
-                            <span className="shrink-0 font-black text-amber-300">
-                              Troco: {formatBRL(cashChangeCents)}
-                            </span>
-                          )}
+                        <div className="space-y-2 text-xs">
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { label: 'Exato', val: (selectedTable.balanceDueCents / 100).toFixed(2).replace('.', ',') },
+                              { label: 'R$ 50', val: '50' },
+                              { label: 'R$ 100', val: '100' },
+                              { label: 'R$ 200', val: '200' },
+                            ].map((p) => (
+                              <button
+                                key={p.label}
+                                type="button"
+                                onClick={() => setCashGiven(p.val)}
+                                className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-bold text-zinc-300 hover:border-amber-400 hover:text-white"
+                              >
+                                {p.label}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <input
+                              value={cashGiven}
+                              onChange={(e) => setCashGiven(e.target.value)}
+                              placeholder="Valor recebido (R$)"
+                              className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-white"
+                            />
+                            {cashChangeCents > 0 && (
+                              <span className="shrink-0 font-black text-amber-300">
+                                Troco: {formatBRL(cashChangeCents)}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       )}
 
@@ -752,7 +886,7 @@ export default function WaiterMobileAppPage() {
                       )}
 
                       <button
-                        onClick={closeTableBill}
+                        onClick={() => void closeTableBill()}
                         className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3.5 text-sm font-black text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-500"
                       >
                         <CheckCircle2 className="h-5 w-5" /> Receber{' '}

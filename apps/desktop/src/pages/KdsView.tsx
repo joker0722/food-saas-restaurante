@@ -64,21 +64,59 @@ export function KdsView() {
   }, [loadOrders]);
 
   const toggleItemReady = async (order: OrderDTO, itemId: string, currentStatus: string) => {
-    const next = currentStatus === 'READY' ? 'PREPARING' : 'READY';
-    await apiRequest(`/api/v1/orders/${order.id}/items/${itemId}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ stationStatus: next }),
-    });
-    await loadOrders();
+    const next = currentStatus === 'READY' ? ('PREPARING' as const) : ('READY' as const);
+    const prev = orders;
+    // Atualização otimista instantânea (0ms)
+    setOrders((list) =>
+      list.map((o) =>
+        o.id !== order.id
+          ? o
+          : {
+              ...o,
+              items: o.items.map((it) =>
+                it.id === itemId ? { ...it, stationStatus: next } : it
+              ),
+            }
+      )
+    );
+    try {
+      await apiRequest(`/api/v1/orders/${order.id}/items/${itemId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ stationStatus: next }),
+      });
+      void loadOrders();
+    } catch {
+      setOrders(prev);
+    }
   };
 
   const bumpOrder = async (orderId: string) => {
-    await apiRequest(`/api/v1/orders/${orderId}/kds-bump`, {
-      method: 'POST',
-      body: JSON.stringify({ station }),
-    });
+    const prev = orders;
+    // Atualização otimista instantânea (0ms)
+    setOrders((list) =>
+      station === 'MONTAGEM'
+        ? list.filter((o) => o.id !== orderId)
+        : list.map((o) =>
+            o.id !== orderId
+              ? o
+              : {
+                  ...o,
+                  items: o.items.map((it) =>
+                    it.station === station ? { ...it, stationStatus: 'READY' as const } : it
+                  ),
+                }
+          )
+    );
     setLastBumpedOrderId(orderId);
-    await loadOrders();
+    try {
+      await apiRequest(`/api/v1/orders/${orderId}/kds-bump`, {
+        method: 'POST',
+        body: JSON.stringify({ station }),
+      });
+      void loadOrders();
+    } catch {
+      setOrders(prev);
+    }
   };
 
   const undoLastBump = async () => {

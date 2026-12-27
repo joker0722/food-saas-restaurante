@@ -13,12 +13,12 @@ body {
 }
 
 body {
-  background-color: #09090b;
+  background-color: #0e0c0b;
   background-image:
-    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(234, 88, 12, 0.14), transparent 70%),
-    radial-gradient(ellipse 50% 35% at 90% 10%, rgba(245, 158, 11, 0.06), transparent 65%);
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(234, 94, 40, 0.18), transparent 70%),
+    radial-gradient(ellipse 50% 35% at 90% 10%, rgba(242, 163, 101, 0.08), transparent 65%);
   background-attachment: fixed;
-  color: #fafafa;
+  color: #f8f4ee;
   font-family: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
@@ -38,16 +38,16 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #09090b;
+  background: #0e0c0b;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: #2e2925;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: #423b35;
 }
 
 .special::before {
@@ -169,5 +169,5 @@ body:has(.fixed.inset-0.z-50) { overflow: hidden; }
 
 .finance-panel :is(button, input, select, summary) { scroll-margin-block: 11rem 6rem; }
 @media (max-width:639px) {
-  .admin-mobile { background-color: #09090b; }
+  .admin-mobile { background-color: #0e0c0b; }
 }

@@ -172,12 +172,13 @@ export function TablesView({
     setSplitInput('');
   };
 
-  const handlePayAndCloseTable = async () => {
+  const handlePayAndCloseTable = async (directMethod?: PaymentMethod) => {
     if (!selected || selected.balanceDueCents <= 0) return;
+    const methodToUse = directMethod ?? method;
     const paymentsPayload =
-      splitPayments.length > 0
+      !directMethod && splitPayments.length > 0
         ? splitPayments
-        : [{ method, amountCents: selected.balanceDueCents }];
+        : [{ method: methodToUse, amountCents: selected.balanceDueCents }];
 
     const sum = paymentsPayload.reduce((s, p) => s + p.amountCents, 0);
     if (sum < selected.balanceDueCents) {
@@ -195,7 +196,7 @@ export function TablesView({
       setSplitPayments([]);
       setCashGivenReais('');
       await loadTables();
-      flash(`Pagamento recebido! ${selected.code} quitada e liberada.`);
+      flash(`Pagamento recebido (${METHOD_LABELS[methodToUse]})! ${selected.code} quitada e liberada.`);
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Erro ao receber pagamento da mesa');
     }
@@ -394,18 +395,27 @@ export function TablesView({
                   </pre>
                 </div>
 
-                {/* Receber Pagamento */}
+                {/* Receber Pagamento (1 clique) */}
                 <div className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
-                  <p className="text-xs font-black uppercase text-zinc-300">Forma de Pagamento</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-black uppercase text-zinc-300">Receber em 1 Clique</p>
+                    <span className="text-[10px] text-zinc-400">Quita e libera a mesa na hora</span>
+                  </div>
                   <div className="grid grid-cols-4 gap-1.5">
                     {(['PIX', 'CREDIT_CARD', 'DEBIT_CARD', 'CASH'] as const).map((m) => (
                       <button
                         key={m}
-                        onClick={() => setMethod(m)}
-                        className={`rounded-xl border py-2 text-xs font-bold ${
+                        type="button"
+                        onClick={() => {
+                          setMethod(m);
+                          if (splitPayments.length === 0 && m !== 'CASH') {
+                            void handlePayAndCloseTable(m);
+                          }
+                        }}
+                        className={`rounded-xl border py-2 text-xs font-bold transition ${
                           method === m
                             ? 'border-emerald-500 bg-emerald-500/20 text-emerald-200'
-                            : 'border-zinc-800 bg-zinc-900 text-zinc-400'
+                            : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-emerald-500/60 hover:text-white'
                         }`}
                       >
                         {METHOD_LABELS[m]}
@@ -414,18 +424,37 @@ export function TablesView({
                   </div>
 
                   {method === 'CASH' && (
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <input
-                        value={cashGivenReais}
-                        onChange={(e) => setCashGivenReais(e.target.value)}
-                        placeholder="Recebido em dinheiro (R$)"
-                        className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-white"
-                      />
-                      {changeCents > 0 && (
-                        <span className="font-black text-amber-300">
-                          Troco: {formatBRL(changeCents)}
-                        </span>
-                      )}
+                    <div className="space-y-2 text-xs">
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { label: 'Exato', val: (selected.balanceDueCents / 100).toFixed(2).replace('.', ',') },
+                          { label: 'R$ 50', val: '50' },
+                          { label: 'R$ 100', val: '100' },
+                          { label: 'R$ 200', val: '200' },
+                        ].map((p) => (
+                          <button
+                            key={p.label}
+                            type="button"
+                            onClick={() => setCashGivenReais(p.val)}
+                            className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-bold text-zinc-300 hover:border-amber-400 hover:text-white"
+                          >
+                            {p.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <input
+                          value={cashGivenReais}
+                          onChange={(e) => setCashGivenReais(e.target.value)}
+                          placeholder="Recebido em dinheiro (R$)"
+                          className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-white"
+                        />
+                        {changeCents > 0 && (
+                          <span className="font-black text-amber-300">
+                            Troco: {formatBRL(changeCents)}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   )}
 
@@ -469,7 +498,7 @@ export function TablesView({
                   )}
 
                   <button
-                    onClick={handlePayAndCloseTable}
+                    onClick={() => void handlePayAndCloseTable()}
                     className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3.5 text-sm font-black text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-500"
                   >
                     <CheckCircle2 className="h-5 w-5" /> Receber {formatBRL(selected.balanceDueCents)}{' '}

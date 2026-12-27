@@ -73,12 +73,17 @@ export function MarketingCrmTab() {
   };
 
   const toggleCoupon = async (id: string, isActive: boolean) => {
-    await apiFetch(`/api/v1/marketing/coupons/${id}`, {
-      method: 'PATCH',
-      auth: true,
-      body: JSON.stringify({ isActive: !isActive }),
-    });
-    await load();
+    const prev = coupons;
+    setCoupons((list) => list.map((c) => (c.id === id ? { ...c, isActive: !isActive } : c)));
+    try {
+      await apiFetch(`/api/v1/marketing/coupons/${id}`, {
+        method: 'PATCH',
+        auth: true,
+        body: JSON.stringify({ isActive: !isActive }),
+      });
+    } catch {
+      setCoupons(prev);
+    }
   };
 
   return (

@@ -13,7 +13,7 @@ import {
   type ProductDTO,
   type ThermalReceiptDTO,
 } from '@food-saas/shared';
-import { Lock, Minus, Plus, Printer, RefreshCw, Search, Trash2, Wallet, WifiOff } from 'lucide-react';
+import { Lock, Minus, Plus, Printer, RefreshCw, Search, Trash2, Wallet, WifiOff, X } from 'lucide-react';
 import { apiRequest, printOrPreviewReceipt } from '../lib/api';
 import {
   enqueueOfflineOrder,
@@ -73,6 +73,7 @@ export function PdvView({
   const [modalProduct, setModalProduct] = useState<ProductDTO | null>(null);
   const [modalSelected, setModalSelected] = useState<Record<string, boolean>>({});
   const [modalNotes, setModalNotes] = useState('');
+  const finalizeRef = useRef<() => void>(() => {});
 
   const loadData = useCallback(async () => {
     const [cashRes, catRes] = await Promise.all([
@@ -97,17 +98,68 @@ export function PdvView({
     return () => window.removeEventListener('online', onOnline);
   }, [loadData]);
 
-  // Atalhos de teclado do PDV: F2 (Buscar), F4 (Finalizar)
+  // Atalhos de teclado do PDV: F2 (Buscar), F4 (Finalizar), Esc (Fechar modal)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'F2') {
         e.preventDefault();
         searchRef.current?.focus();
+        searchRef.current?.select();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        finalizeRef.current();
+      } else if (e.key === 'Escape' && modalProduct) {
+        e.preventDefault();
+        setModalProduct(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [modalProduct]);
+
+  const quickAddWithDefaults = (product: ProductDTO) => {
+    const modifiers: PdvCartItem['modifiers'] = [];
+    for (const grp of product.modifierGroups) {
+      if (grp.type === 'REQUIRED_SINGLE' || grp.minSelect > 0) {
+        const def = grp.options.find((o) => o.isDefault) ?? grp.options[0];
+        if (def) {
+          modifiers.push({
+            modifierOptionId: def.id,
+            name: def.name,
+            type: grp.type,
+            priceCents: def.priceCents,
+          });
+        }
+      }
+    }
+    const unitTotalCents = product.priceCents + modifiers.reduce((s, m) => s + m.priceCents, 0);
+    const modKey = modifiers.map((m) => m.modifierOptionId).sort().join(',');
+
+    setCart((prev) => {
+      const existing = prev.find(
+        (i) =>
+          i.product.id === product.id &&
+          !i.notes &&
+          i.modifiers.map((m) => m.modifierOptionId).sort().join(',') === modKey
+      );
+      if (existing) {
+        return prev.map((i) =>
+          i.uid === existing.uid ? { ...i, quantity: i.quantity + 1 } : i
+        );
+      }
+      return [
+        ...prev,
+        {
+          uid: `${product.id}_${Date.now()}`,
+          product,
+          quantity: 1,
+          notes: '',
+          modifiers,
+          unitTotalCents,
+        },
+      ];
+    });
+  };
 
   const handleOpenCash = async () => {
     const cents = Math.round(Number(openingReais.replace(',', '.')) * 100);
@@ -199,8 +251,8 @@ export function PdvView({
   );
   const totalCents = Math.max(0, subtotalCents - discountCents);
 
-  const finalizeSale = async () => {
-    if (cart.length === 0) return;
+  const finalizeSale = async (directMethod?: PaymentMethod) => {
+    if (cart.length === 0 || submitting) return;
 
     // Regra de negócio: desconto acima de 10% envia o PIN para validação obrigatória no servidor
     let managerPin: string | undefined;
@@ -210,15 +262,17 @@ export function PdvView({
       managerPin = pin.trim();
     }
 
-    const parsedPayments = splits.map((sp, idx) => {
-      const amount =
-        sp.amountReais.trim() !== ''
-          ? Math.round(Number(sp.amountReais.replace(',', '.')) * 100)
-          : idx === 0 && splits.length === 1
-            ? totalCents
-            : 0;
-      return { method: sp.method, amountCents: Math.max(1, amount) };
-    });
+    const parsedPayments = directMethod
+      ? [{ method: directMethod, amountCents: Math.max(1, totalCents) }]
+      : splits.map((sp, idx) => {
+          const amount =
+            sp.amountReais.trim() !== ''
+              ? Math.round(Number(sp.amountReais.replace(',', '.')) * 100)
+              : idx === 0 && splits.length === 1
+                ? totalCents
+                : 0;
+          return { method: sp.method, amountCents: Math.max(1, amount) };
+        });
 
     setSubmitting(true);
     const orderPayload = {
@@ -327,6 +381,10 @@ export function PdvView({
     }
   };
 
+  finalizeRef.current = () => {
+    void finalizeSale();
+  };
+
   if (cashOpen === false) {
     return (
       <div className="flex h-full items-center justify-center p-8">
@@ -368,9 +426,26 @@ export function PdvView({
               ref={searchRef}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar produto rápido (atalho F2)..."
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pl-9 pr-3 text-sm text-white focus:border-orange-500 focus:outline-none"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && allProducts.length === 1) {
+                  e.preventDefault();
+                  quickAddWithDefaults(allProducts[0]);
+                  setSearch('');
+                }
+              }}
+              placeholder="Buscar produto rápido (F2 · Enter adiciona se houver 1)..."
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pl-9 pr-8 text-sm text-white focus:border-orange-500 focus:outline-none"
             />
+            {search && (
+              <button
+                type="button"
+                aria-label="Limpar busca"
+                onClick={() => setSearch('')}
+                className="absolute right-2 top-2 rounded p-0.5 text-zinc-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
           {offlineCount > 0 && (
             <button
@@ -414,22 +489,45 @@ export function PdvView({
 
         <div className="grid flex-1 auto-rows-max grid-cols-2 gap-2.5 overflow-y-auto pr-1 xl:grid-cols-3">
           {allProducts.map((p) => (
-            <button
+            <div
               key={p.id}
+              role="button"
+              tabIndex={0}
               onClick={() => handleProductClick(p)}
-              className="flex min-h-[96px] flex-col justify-between rounded-xl border border-zinc-800 bg-zinc-900/80 p-3.5 text-left transition hover:border-orange-500 hover:bg-zinc-900 active:scale-[0.99]"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleProductClick(p);
+                }
+              }}
+              className="group flex min-h-[96px] cursor-pointer flex-col justify-between rounded-xl border border-zinc-800 bg-zinc-900/80 p-3.5 text-left transition hover:border-orange-500 hover:bg-zinc-900 active:scale-[0.99]"
             >
               <span className="flex items-center gap-2 text-sm font-bold leading-snug text-white">
                 {(p.imageUrl || localPhoto(p.name)) && <img alt="" className="size-12 shrink-0 rounded-lg object-cover" src={p.imageUrl || localPhoto(p.name)} />}
-                {p.name}
+                <span className="flex-1">{p.name}</span>
               </span>
-              <div className="mt-2 flex items-center justify-between">
+              <div className="mt-2 flex items-center justify-between gap-2">
                 <span className="text-[10px] font-bold uppercase text-zinc-500">{p.station}</span>
-                <span className="text-sm font-black text-emerald-400">
-                  {formatBRL(p.priceCents)}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-black text-emerald-400">
+                    {formatBRL(p.priceCents)}
+                  </span>
+                  {p.modifierGroups.length > 0 && (
+                    <button
+                      type="button"
+                      title="Adicionar rápido com padrão (1 clique)"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        quickAddWithDefaults(p);
+                      }}
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-orange-600/20 text-orange-400 hover:bg-orange-600 hover:text-white"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
-            </button>
+            </div>
           ))}
         </div>
       </div>
@@ -563,8 +661,11 @@ export function PdvView({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-zinc-400">Pagamentos (Dividir conta)</span>
+              <span className="text-[11px] font-bold text-zinc-400">
+                {splits.length === 1 ? 'Forma de pagamento (1 clique)' : 'Pagamentos divididos'}
+              </span>
               <button
+                type="button"
                 onClick={() =>
                   setSplits((prev) => [
                     ...prev,
@@ -573,28 +674,54 @@ export function PdvView({
                 }
                 className="text-[11px] font-bold text-orange-400 hover:underline"
               >
-                + Adicionar forma
+                + Dividir conta
               </button>
             </div>
-            {splits.map((sp) => (
-              <div key={sp.id} className="flex gap-1.5">
-                <select
-                  value={sp.method}
-                  onChange={(e) =>
-                    setSplits((prev) =>
-                      prev.map((x) =>
-                        x.id === sp.id ? { ...x, method: e.target.value as PaymentMethod } : x
+            {splits.length === 1 ? (
+              <div className="grid grid-cols-4 gap-1">
+                {(
+                  [
+                    { id: 'PIX', label: 'Pix' },
+                    { id: 'CREDIT_CARD', label: 'Crédito' },
+                    { id: 'DEBIT_CARD', label: 'Débito' },
+                    { id: 'CASH', label: 'Dinheiro' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() =>
+                      setSplits([{ id: splits[0].id, method: m.id, amountReais: '' }])
+                    }
+                    className={`rounded-lg border py-1.5 text-[11px] font-bold transition ${
+                      splits[0].method === m.id
+                        ? 'border-emerald-500 bg-emerald-500/20 text-emerald-200'
+                        : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              splits.map((sp) => (
+                <div key={sp.id} className="flex gap-1.5">
+                  <select
+                    value={sp.method}
+                    onChange={(e) =>
+                      setSplits((prev) =>
+                        prev.map((x) =>
+                          x.id === sp.id ? { ...x, method: e.target.value as PaymentMethod } : x
+                        )
                       )
-                    )
-                  }
-                  className="flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white"
-                >
-                  <option value="PIX">Pix</option>
-                  <option value="CREDIT_CARD">Cartão Crédito</option>
-                  <option value="DEBIT_CARD">Cartão Débito</option>
-                  <option value="CASH">Dinheiro</option>
-                </select>
-                {splits.length > 1 && (
+                    }
+                    className="flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white"
+                  >
+                    <option value="PIX">Pix</option>
+                    <option value="CREDIT_CARD">Cartão Crédito</option>
+                    <option value="DEBIT_CARD">Cartão Débito</option>
+                    <option value="CASH">Dinheiro</option>
+                  </select>
                   <input
                     value={sp.amountReais}
                     onChange={(e) =>
@@ -607,9 +734,16 @@ export function PdvView({
                     placeholder="Valor R$"
                     className="w-24 rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-right text-xs text-white"
                   />
-                )}
-              </div>
-            ))}
+                  <button
+                    type="button"
+                    onClick={() => setSplits((prev) => prev.filter((x) => x.id !== sp.id))}
+                    className="rounded-lg border border-zinc-800 px-2 text-zinc-500 hover:text-red-400"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))
+            )}
           </div>
 
           <div className="flex items-center justify-between pt-1 text-lg font-black">
@@ -619,11 +753,11 @@ export function PdvView({
 
           <button
             disabled={cart.length === 0 || submitting}
-            onClick={finalizeSale}
+            onClick={() => void finalizeSale()}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-black text-white hover:bg-emerald-500 disabled:opacity-40"
           >
             <Printer className="h-4 w-4" />
-            {submitting ? 'Enviando...' : 'Finalizar & Imprimir Cupom'}
+            {submitting ? 'Enviando...' : 'Finalizar & Imprimir (F4)'}
           </button>
         </div>
       </div>

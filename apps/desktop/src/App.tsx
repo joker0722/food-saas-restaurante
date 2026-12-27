@@ -83,11 +83,17 @@ export default function App() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-zinc-950 p-6">
         <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-8">
-          <div className="mb-6 flex items-center gap-2.5">
-            <Flame className="h-7 w-7 text-orange-500" />
+          <div className="mb-6 flex items-center gap-3">
+            <img
+              src="/brand/mesaflow-icon.png"
+              alt="MesaFlow"
+              className="h-11 w-11 shrink-0 rounded-xl border border-orange-500/35 object-cover shadow-lg shadow-orange-600/20"
+            />
             <div>
-              <h1 className="text-xl font-black text-white">Food SaaS Desktop</h1>
-              <p className="text-xs text-zinc-400">Estação PDV · KDS · Impressão Térmica</p>
+              <h1 className="text-xl font-black text-white">MesaFlow Desktop</h1>
+              <p className="text-xs text-zinc-400">
+                <span className="font-bold text-orange-400">by WOW Systems</span> · PDV · KDS · Impressão Térmica
+              </p>
             </div>
           </div>
 
@@ -171,9 +177,12 @@ export default function App() {
       {/* Sidebar fixa da Estação */}
       <aside className="flex w-20 flex-col items-center justify-between border-r border-zinc-800 bg-zinc-900 py-4">
         <div className="flex flex-col items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-600 text-white">
-            <Flame className="h-6 w-6" />
-          </div>
+          <img
+            src="/brand/mesaflow-icon.png"
+            alt="MesaFlow"
+            title="MesaFlow · by WOW Systems"
+            className="h-11 w-11 rounded-xl border border-orange-500/35 object-cover shadow-md shadow-orange-600/20"
+          />
 
           {(
             [
@@ -226,6 +235,9 @@ export default function App() {
           <div className="flex items-center gap-2.5">
             <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
             <span className="font-extrabold text-white">{user.tenantName}</span>
+            <span className="rounded-md border border-orange-500/30 bg-orange-500/10 px-2 py-0.5 text-[10px] font-bold text-orange-300">
+              MesaFlow · WOW Systems
+            </span>
             <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-[10px] font-bold uppercase text-orange-300">
               {mode}
             </span>

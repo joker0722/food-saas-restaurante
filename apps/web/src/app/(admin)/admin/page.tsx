@@ -2,7 +2,7 @@
 import { can, staffHome, hasPanel, type Staff } from '@/lib/access';
 
 
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -11,26 +11,32 @@ import {
   type OrderDTO,
   type OrderStatus,
   type PermissionKey,
-  type UserRole,
 } from '@food-saas/shared';
 import {
   AlertTriangle,
   BarChart3,
   Calculator,
+  Check,
+  ChefHat,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Flame,
   Gift,
   LogOut,
   Package,
+  Power,
   RefreshCw,
   Save,
+  Search,
   ShieldAlert,
   Store,
   TrendingUp,
   Utensils,
   Wallet,
 } from 'lucide-react';
-import { API_URL, apiFetch, logoutSession } from '@/lib/api';
+import { API_URL, apiFetch, invalidateApiCache, logoutSession } from '@/lib/api';
+import { MesaFlowLogo } from '@/components/MesaFlowLogo';
 import {
   MenuMarginCalculator,
   type CatalogProductWithRecipe,
@@ -150,60 +156,168 @@ function AdminDashboardContent() {
   const [cmv, setCmv] = useState<CmvRow[]>([]);
   const [cashHistory, setCashHistory] = useState<CashHistoryRow[]>([]);
   const [saas, setSaas] = useState<EntitlementsResponse | null>(null);
+  const [storeOpen, setStoreOpen] = useState<boolean | null>(null);
+  const [togglingStore, setTogglingStore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [savedIngredientId, setSavedIngredientId] = useState<string | null>(null);
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'ALL' | 'PAID' | 'IN_KITCHEN' | 'READY' | 'OUT_FOR_DELIVERY'>('ALL');
+  const [orderSearch, setOrderSearch] = useState('');
+  const tabsScrollRef = useRef<HTMLDivElement>(null);
+  const loadedSectionsRef = useRef<Set<string>>(new Set());
 
   const [error, setError] = useState<string | null>(null);
 
-  const loadAll = useCallback(async () => {
+  const loadOverview = useCallback(async (user: Staff, force = false) => {
+    if (!can(user, 'view_operations')) return;
+    if (!force && loadedSectionsRef.current.has('OVERVIEW')) return;
+    const opts = { auth: true, skipCache: force };
+    const [ord, met, ch] = await Promise.all([
+      apiFetch<OrderDTO[]>('/api/v1/orders?limit=30', opts),
+      apiFetch<BottleneckMetrics>('/api/v1/orders/metrics/bottlenecks', opts),
+      apiFetch<OperationsChartsData>('/api/v1/orders/metrics/charts', opts),
+    ]);
+    setOrders(ord);
+    setMetrics(met);
+    setCharts(ch);
+    loadedSectionsRef.current.add('OVERVIEW');
+  }, []);
+
+  const loadCatalogAndInventory = useCallback(async (user: Staff, force = false) => {
+    const margins = can(user, 'view_margins');
+    const inventory = can(user, 'manage_inventory');
+    if (!margins && !inventory) return;
+    if (!force && loadedSectionsRef.current.has('INVENTORY')) return;
+    const opts = { auth: true, skipCache: force };
+    const [cat, ing, cmvRes] = await Promise.all([
+      apiFetch<CatalogResponse>('/api/v1/catalog', opts),
+      apiFetch<IngredientOption[]>('/api/v1/inventory/ingredients', opts),
+      inventory ? apiFetch<CmvRow[]>('/api/v1/inventory/cmv', opts).catch(() => []) : [],
+    ]);
+    setCatalogProducts(cat ? cat.categories.flatMap((c) => c.products) : []);
+    setIngredients(ing);
+    setEditingCostCents(
+      Object.fromEntries(
+        ing.map((i) => [i.id, (i.unitCostCents / 100).toFixed(2).replace('.', ',')])
+      )
+    );
+    setCmv(cmvRes);
+    loadedSectionsRef.current.add('INVENTORY');
+  }, []);
+
+  const loadCash = useCallback(async (user: Staff, force = false) => {
+    if (!can(user, 'manage_cash_register')) return;
+    if (!force && loadedSectionsRef.current.has('CASH')) return;
+    const cash = await apiFetch<CashHistoryRow[]>('/api/v1/cash-register/history', {
+      auth: true,
+      skipCache: force,
+    });
+    setCashHistory(cash);
+    loadedSectionsRef.current.add('CASH');
+  }, []);
+
+  const loadCore = useCallback(async (force = false) => {
     setError(null);
+    if (force) {
+      setRefreshing(true);
+      invalidateApiCache();
+      loadedSectionsRef.current.clear();
+    }
     try {
-      const { user } = await apiFetch<{user: Staff}>('/api/v1/auth/me', { auth: true });
+      const { user } = await apiFetch<{ user: Staff }>('/api/v1/auth/me', {
+        auth: true,
+        skipCache: force,
+        ttlMs: 30_000,
+      });
       if (!hasPanel(user)) return router.replace(staffHome(user));
       setMe(user);
-      const operations = can(user, 'view_operations');
-      const inventory = can(user, 'manage_inventory');
-      const margins = can(user, 'view_margins');
-      const [ord, met, ch, cat, ing, cmvRes, cash, ent] = await Promise.all([
-        operations ? apiFetch<OrderDTO[]>('/api/v1/orders?limit=30', { auth: true }) : [],
-        operations ? apiFetch<BottleneckMetrics>('/api/v1/orders/metrics/bottlenecks', { auth: true }) : null,
-        operations ? apiFetch<OperationsChartsData>('/api/v1/orders/metrics/charts', { auth: true }) : null,
-        margins || inventory ? apiFetch<CatalogResponse>('/api/v1/catalog', {auth:true}) : null,
-        margins || inventory ? apiFetch<IngredientOption[]>('/api/v1/inventory/ingredients', {auth:true}) : [],
-        inventory ? apiFetch<CmvRow[]>('/api/v1/inventory/cmv', {auth:true}).catch(() => []) : [],
-        can(user, 'manage_cash_register') ? apiFetch<CashHistoryRow[]>('/api/v1/cash-register/history', {auth:true}) : [],
-        apiFetch<EntitlementsResponse>('/api/v1/saas/entitlements', {auth:true}).catch(() => null),
-      ]);
-      setOrders(ord);
-      setMetrics(met);
-      setCharts(ch);
-      setCatalogProducts(cat ? cat.categories.flatMap((c) => c.products) : []);
-      setIngredients(ing);
-      setEditingCostCents(
-        Object.fromEntries(
-          ing.map((i) => [i.id, (i.unitCostCents / 100).toFixed(2).replace('.', ',')])
-        )
-      );
-      setCmv(cmvRes);
-      setCashHistory(cash);
-      setSaas(ent);
+
+      const tasks: Array<Promise<unknown>> = [
+        apiFetch<EntitlementsResponse>('/api/v1/saas/entitlements', {
+          auth: true,
+          skipCache: force,
+          ttlMs: 30_000,
+        })
+          .then((ent) => setSaas(ent))
+          .catch(() => null),
+      ];
+
+      if (can(user, 'manage_team')) {
+        tasks.push(
+          apiFetch<{ isOpen: boolean }>('/api/v1/tenants/settings', {
+            auth: true,
+            skipCache: force,
+            ttlMs: 15_000,
+          })
+            .then((s) => setStoreOpen(s.isOpen))
+            .catch(() => null)
+        );
+      }
+
+      if (requestedTab === 'OVERVIEW') tasks.push(loadOverview(user, force));
+      else if (requestedTab === 'MARGINS' || requestedTab === 'INVENTORY')
+        tasks.push(loadCatalogAndInventory(user, force));
+      else if (requestedTab === 'CASH') tasks.push(loadCash(user, force));
+
+      await Promise.all(tasks);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar painel');
+    } finally {
+      setRefreshing(false);
     }
-  }, [router]);
+  }, [router, requestedTab, loadOverview, loadCatalogAndInventory, loadCash]);
+
+  const loadAll = useCallback(async () => {
+    await loadCore(true);
+  }, [loadCore]);
 
   useEffect(() => {
+    void loadCore(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-    loadAll();
-  }, [loadAll, router]);
+  useEffect(() => {
+    if (!me) return;
+    if (requestedTab === 'OVERVIEW') void loadOverview(me, false);
+    else if (requestedTab === 'MARGINS' || requestedTab === 'INVENTORY')
+      void loadCatalogAndInventory(me, false);
+    else if (requestedTab === 'CASH') void loadCash(me, false);
+  }, [me, requestedTab, loadOverview, loadCatalogAndInventory, loadCash]);
+
+  const toggleStoreOpen = async () => {
+    if (storeOpen === null || togglingStore) return;
+    const next = !storeOpen;
+    setStoreOpen(next);
+    setTogglingStore(true);
+    try {
+      await apiFetch('/api/v1/tenants/settings', {
+        method: 'PATCH',
+        auth: true,
+        body: JSON.stringify({ isOpen: next }),
+      });
+    } catch (err) {
+      setStoreOpen(!next);
+      alert(err instanceof Error ? err.message : 'Erro ao alterar status da loja');
+    } finally {
+      setTogglingStore(false);
+    }
+  };
 
   const advanceStatus = async (orderId: string, status: OrderStatus) => {
+    const previous = orders;
+    // Atualização otimista instantânea (0ms)
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status } : o)));
     try {
       await apiFetch(`/api/v1/orders/${orderId}/status`, {
         method: 'PATCH',
         auth: true,
         body: JSON.stringify({ status }),
       });
-      await loadAll();
+      if (me) {
+        loadedSectionsRef.current.delete('OVERVIEW');
+        void loadOverview(me, true);
+      }
     } catch (err) {
+      setOrders(previous);
       alert(err instanceof Error ? err.message : 'Erro ao atualizar pedido');
     }
   };
@@ -212,13 +326,21 @@ function AdminDashboardContent() {
     const raw = editingCostCents[ingredientId] ?? '0';
     const cents = Math.round(Number(raw.replace(',', '.')) * 100);
     if (!Number.isFinite(cents) || cents < 0) return;
+    setIngredients((prev) =>
+      prev.map((i) => (i.id === ingredientId ? { ...i, unitCostCents: cents } : i))
+    );
     try {
       await apiFetch(`/api/v1/inventory/ingredients/${ingredientId}`, {
         method: 'PATCH',
         auth: true,
         body: JSON.stringify({ unitCostCents: cents }),
       });
-      await loadAll();
+      setSavedIngredientId(ingredientId);
+      setTimeout(() => setSavedIngredientId((cur) => (cur === ingredientId ? null : cur)), 1800);
+      if (me) {
+        loadedSectionsRef.current.delete('INVENTORY');
+        void loadCatalogAndInventory(me, true);
+      }
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Erro ao atualizar custo do insumo');
     }
@@ -239,28 +361,65 @@ function AdminDashboardContent() {
     URL.revokeObjectURL(url);
   };
 
+  const visibleTabs = useMemo(() => {
+    if (!me) return [];
+    const list = ([
+      { id: 'OVERVIEW', label: 'Operação', icon: BarChart3, perm: 'view_operations' },
+      { id: 'MARGINS', label: 'Margem', icon: Calculator, perm: 'view_margins' },
+      { id: 'CATALOG_TEAM', label: 'Loja & Equipe', icon: Store, perm: 'manage_team' },
+      { id: 'TABLES', label: 'Mesas & Motoboys', icon: Utensils, perm: 'manage_tables_waiter' },
+      { id: 'MARKETING', label: 'Cupons & CRM', icon: Gift, perm: 'manage_marketing' },
+      { id: 'FINANCE', label: 'DRE & Compras', icon: TrendingUp, perm: 'manage_finance' },
+      { id: 'INVENTORY', label: 'Estoque & CMV', icon: Package, perm: 'manage_inventory' },
+      { id: 'CASH', label: 'Caixa Cego', icon: Wallet, perm: 'manage_cash_register' },
+      { id: 'AUDIT', label: 'Auditoria', icon: ShieldAlert, perm: 'view_audit' },
+      { id: 'DOWNLOADS', label: 'Instalação', icon: Download, perm: undefined },
+    ] as ReadonlyArray<{
+      id: AdminTab;
+      label: string;
+      icon: typeof BarChart3;
+      perm?: PermissionKey;
+    }>).filter((t) =>
+      t.id === 'CATALOG_TEAM'
+        ? can(me, 'manage_catalog', 'manage_team')
+        : t.perm
+          ? can(me, t.perm)
+          : me.role === 'OWNER' || me.role === 'MANAGER'
+    );
+    return [...list].sort(
+      (a, b) => Number(pinned.includes(b.id)) - Number(pinned.includes(a.id))
+    );
+  }, [me, pinned]);
+
+  useEffect(() => {
+    if (!visibleTabs.length) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      const num = e.key === '0' ? 10 : Number(e.key);
+      if (num >= 1 && num <= visibleTabs.length) {
+        e.preventDefault();
+        setTab(visibleTabs[num - 1].id);
+        window.scrollTo({ top: 0 });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [visibleTabs]);
+
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return orders.filter((ord) => {
+      if (orderStatusFilter !== 'ALL' && ord.status !== orderStatusFilter) return false;
+      if (!q) return true;
+      return (
+        String(ord.number).includes(q) ||
+        (ord.customerName ?? '').toLowerCase().includes(q) ||
+        ord.items.some((i) => i.productName.toLowerCase().includes(q))
+      );
+    });
+  }, [orders, orderStatusFilter, orderSearch]);
+
   if (!me) return <main className="p-8 text-center text-zinc-300">{error || 'Verificando seu acesso…'} <Link href="/login">Entrar</Link></main>;
-  const visibleTabs = ([
-              { id: 'OVERVIEW', label: 'Operação', icon: BarChart3, perm: 'view_operations' },
-              { id: 'MARGINS', label: 'Margem', icon: Calculator, perm: 'view_margins' },
-              { id: 'CATALOG_TEAM', label: 'Loja & Equipe', icon: Store, perm: 'manage_team' },
-              { id: 'TABLES', label: 'Mesas & Motoboys', icon: Utensils, perm: 'manage_tables_waiter' },
-              { id: 'MARKETING', label: 'Cupons & CRM', icon: Gift, perm: 'manage_marketing' },
-              { id: 'FINANCE', label: 'DRE & Compras', icon: TrendingUp, perm: 'manage_finance' },
-              { id: 'INVENTORY', label: 'Estoque & CMV', icon: Package, perm: 'manage_inventory' },
-              { id: 'CASH', label: 'Caixa Cego', icon: Wallet, perm: 'manage_cash_register' },
-              { id: 'AUDIT', label: 'Auditoria', icon: ShieldAlert, perm: 'view_audit' },
-              { id: 'DOWNLOADS', label: 'Instalação', icon: Download, perm: undefined },
-            ] as ReadonlyArray<{
-              id: AdminTab;
-              label: string;
-              icon: typeof BarChart3;
-              perm?: PermissionKey;
-            }>).filter(t =>
-    t.id === 'CATALOG_TEAM' ? can(me, 'manage_catalog', 'manage_team') :
-    t.perm ? can(me, t.perm) : me.role === 'OWNER' || me.role === 'MANAGER'
-  );
-  visibleTabs.sort((a,b)=>Number(pinned.includes(b.id))-Number(pinned.includes(a.id)));
   const tab = visibleTabs.find(t => t.id === requestedTab)?.id ?? visibleTabs[0]?.id;
 
   return (
@@ -269,13 +428,16 @@ function AdminDashboardContent() {
         <div className="mx-auto flex max-w-6xl flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-3.5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 text-white shadow-lg shadow-orange-600/20">
-                <Flame className="h-5 w-5" />
-              </div>
+              <MesaFlowLogo size={40} />
               <div className="min-w-0">
-                <h1 className="truncate text-sm font-extrabold tracking-tight text-white sm:text-base">
-                  {me.tenantName}
-                </h1>
+                <div className="flex items-center gap-2">
+                  <h1 className="truncate text-sm font-extrabold tracking-tight text-white sm:text-base">
+                    {me.tenantName}
+                  </h1>
+                  <span className="hidden rounded-md border border-orange-500/30 bg-orange-500/10 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-orange-300 sm:inline-block">
+                    MesaFlow · WOW Systems
+                  </span>
+                </div>
                 <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
                   <span>Plano:</span>
                   <strong className="rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] text-orange-300">
@@ -307,7 +469,39 @@ function AdminDashboardContent() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {storeOpen !== null && (
+              <button
+                type="button"
+                disabled={togglingStore}
+                onClick={toggleStoreOpen}
+                title="Abrir ou fechar a loja em 1 clique"
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
+                  storeOpen
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                    : 'border-red-500/40 bg-red-500/15 text-red-300 hover:bg-red-500/25'
+                }`}
+              >
+                <Power className="h-3.5 w-3.5" />
+                {storeOpen ? 'Loja Aberta' : 'Loja Fechada'}
+              </button>
+            )}
+            {can(me, 'manage_tables_waiter') && (
+              <Link
+                href="/garcom"
+                className="hidden items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 text-xs font-semibold text-zinc-300 hover:border-orange-500/60 hover:text-white md:inline-flex"
+              >
+                <Utensils className="h-3.5 w-3.5 text-orange-400" /> Salão
+              </Link>
+            )}
+            {can(me, 'view_kds') && (
+              <Link
+                href="/cozinha"
+                className="hidden items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 text-xs font-semibold text-zinc-300 hover:border-orange-500/60 hover:text-white md:inline-flex"
+              >
+                <ChefHat className="h-3.5 w-3.5 text-orange-400" /> Cozinha
+              </Link>
+            )}
             <Link
               href="/hub"
               className="flex-1 rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 py-1.5 text-center text-xs font-semibold text-zinc-300 hover:border-zinc-600 hover:text-white sm:flex-none"
@@ -322,10 +516,12 @@ function AdminDashboardContent() {
             </Link>
             <button
               onClick={loadAll}
-              className="hidden rounded-lg border border-zinc-700 p-2 text-zinc-300 hover:text-white sm:inline-flex"
+              disabled={refreshing}
+              className="hidden rounded-lg border border-zinc-700 p-2 text-zinc-300 hover:text-white disabled:opacity-50 sm:inline-flex"
               aria-label="Atualizar"
+              title="Atualizar dados"
             >
-              <RefreshCw className="h-4 w-4" />
+              <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
             </button>
             <button
               onClick={async () => {
@@ -334,43 +530,78 @@ function AdminDashboardContent() {
               }}
               className="hidden rounded-lg border border-zinc-700 p-2 text-zinc-300 hover:text-red-400 sm:inline-flex"
               aria-label="Sair"
+              title="Sair"
             >
               <LogOut className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        <div className="no-scrollbar mx-auto flex max-w-6xl gap-1.5 overflow-x-auto px-4 pb-3 pt-1 sm:px-6">
-          <button className="shrink-0 rounded-xl bg-zinc-800 px-3 text-sm text-orange-300" onClick={()=>{
-            if(!tab)return;
-            const list=pinned.includes(tab)?pinned.filter(x=>x!==tab):[tab,...pinned];
-            pin(list);localStorage.setItem('tabs:'+me.id,JSON.stringify(list))
-          }}>{tab&&pinned.includes(tab)?'★ Desafixar':'☆ Fixar aba'}</button>
-          {(
-            visibleTabs
-          )
-            
-            .map((t) => {
-            const Icon = t.icon;
-            return (
-              <button
-                key={t.id}
-                aria-pressed={tab === t.id}
-                onClick={e => {
-                  setTab(t.id);
-                  e.currentTarget.scrollIntoView({inline:'nearest',block:'nearest'});
-                  window.scrollTo({top:0});
-                }}
-                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-bold transition sm:px-3.5 ${
-                  tab === t.id
-                    ? 'bg-orange-600 text-white shadow-md shadow-orange-600/25'
-                    : 'bg-zinc-900/70 text-zinc-400 hover:bg-zinc-800 hover:text-white'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" /> {t.label}
-              </button>
-            );
-          })}
+        <div className="mx-auto flex max-w-6xl items-center gap-1 px-4 pb-3 pt-1 sm:px-6">
+          <button
+            type="button"
+            aria-label="Rolar abas para a esquerda"
+            onClick={() => tabsScrollRef.current?.scrollBy({ left: -240, behavior: 'smooth' })}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-orange-500 hover:text-white sm:hidden"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+
+          <div
+            ref={tabsScrollRef}
+            onWheel={(e) => {
+              if (window.innerWidth < 640 && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                e.currentTarget.scrollLeft += e.deltaY;
+              }
+            }}
+            className="flex flex-1 gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
+          >
+            <button
+              type="button"
+              title="Fixar ou desafixar a aba atual no início da barra"
+              className="shrink-0 rounded-xl border border-zinc-800 bg-zinc-900/80 px-2.5 py-2 text-xs font-bold text-orange-300 hover:border-orange-500/60"
+              onClick={() => {
+                if (!tab) return;
+                const list = pinned.includes(tab) ? pinned.filter((x) => x !== tab) : [tab, ...pinned];
+                pin(list);
+                localStorage.setItem('tabs:' + me.id, JSON.stringify(list));
+              }}
+            >
+              {tab && pinned.includes(tab) ? '★ Fixada' : '☆ Fixar'}
+            </button>
+            {visibleTabs.map((t, idx) => {
+              const Icon = t.icon;
+              const shortcut = idx < 9 ? `Alt+${idx + 1}` : idx === 9 ? 'Alt+0' : '';
+              return (
+                <button
+                  key={t.id}
+                  aria-pressed={tab === t.id}
+                  title={shortcut ? `${t.label} (${shortcut})` : t.label}
+                  onClick={(e) => {
+                    setTab(t.id);
+                    e.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+                    window.scrollTo({ top: 0 });
+                  }}
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-bold transition sm:px-3.5 ${
+                    tab === t.id
+                      ? 'bg-orange-600 text-white shadow-md shadow-orange-600/25'
+                      : 'bg-zinc-900/70 text-zinc-400 hover:bg-zinc-800 hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" /> {t.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            aria-label="Rolar abas para a direita"
+            onClick={() => tabsScrollRef.current?.scrollBy({ left: 240, behavior: 'smooth' })}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-orange-500 hover:text-white sm:hidden"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
       </header>
 
@@ -434,16 +665,53 @@ function AdminDashboardContent() {
             <OperationsCharts charts={charts} bottlenecks={metrics} />
 
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
-              <h2 className="mb-4 text-sm font-bold uppercase tracking-wider text-zinc-400">
-                Pedidos Recentes (Gestor Unificado)
-              </h2>
-              {orders.length === 0 ? (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-400">
+                  Pedidos Recentes (Gestor Unificado)
+                </h2>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'ALL', label: `Todos (${orders.length})` },
+                      { id: 'PAID', label: `Novos (${orders.filter((o) => o.status === 'PAID').length})` },
+                      { id: 'IN_KITCHEN', label: `Chapa (${orders.filter((o) => o.status === 'IN_KITCHEN').length})` },
+                      { id: 'READY', label: `Prontos (${orders.filter((o) => o.status === 'READY').length})` },
+                      { id: 'OUT_FOR_DELIVERY', label: `Entrega (${orders.filter((o) => o.status === 'OUT_FOR_DELIVERY').length})` },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setOrderStatusFilter(f.id)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                        orderStatusFilter === f.id
+                          ? 'bg-orange-600 text-white'
+                          : 'bg-zinc-950 text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
+                    <input
+                      value={orderSearch}
+                      onChange={(e) => setOrderSearch(e.target.value)}
+                      placeholder="Buscar # ou cliente..."
+                      className="w-40 rounded-lg border border-zinc-800 bg-zinc-950 py-1 pl-7 pr-2 text-xs text-white focus:border-orange-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+              {filteredOrders.length === 0 ? (
                 <p className="py-8 text-center text-sm text-zinc-500">
-                  Nenhum pedido registrado ainda. Faça um pedido teste no Cardápio Digital!
+                  {orders.length === 0
+                    ? 'Nenhum pedido registrado ainda. Faça um pedido teste no Cardápio Digital!'
+                    : 'Nenhum pedido encontrado para este filtro.'}
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {orders.map((ord) => (
+                  {filteredOrders.map((ord) => (
                     <div
                       key={ord.id}
                       className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-950/70 p-4"
@@ -597,14 +865,28 @@ function AdminDashboardContent() {
                         onChange={(e) =>
                           setEditingCostCents((prev) => ({ ...prev, [ing.id]: e.target.value }))
                         }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void updateIngredientCost(ing.id);
+                          }
+                        }}
                         className="w-20 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-right text-xs font-bold text-white"
                       />
                       <button
                         onClick={() => updateIngredientCost(ing.id)}
-                        title="Atualizar custo e recalcular CMV"
-                        className="rounded-lg bg-zinc-800 p-1.5 text-emerald-400 hover:bg-emerald-600 hover:text-white"
+                        title="Atualizar custo e recalcular CMV (ou pressione Enter)"
+                        className={`rounded-lg p-1.5 transition ${
+                          savedIngredientId === ing.id
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-zinc-800 text-emerald-400 hover:bg-emerald-600 hover:text-white'
+                        }`}
                       >
-                        <Save className="h-3.5 w-3.5" />
+                        {savedIngredientId === ing.id ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <Save className="h-3.5 w-3.5" />
+                        )}
                       </button>
                     </div>
                   </div>

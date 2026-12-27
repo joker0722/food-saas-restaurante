@@ -1,5 +1,5 @@
-appId: com.foodsaas.desktop
-productName: Food SaaS PDV & KDS
+appId: com.wowsystems.mesaflow.desktop
+productName: MesaFlow PDV & KDS (by WOW Systems)
 directories:
   output: release
 files:

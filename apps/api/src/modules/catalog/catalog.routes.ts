@@ -98,6 +98,12 @@ export async function catalogRoutes(app: FastifyInstance) {
         }),
       ]);
 
+      const liveEtaPromise = computeStoreDynamicEta(
+        tenant.id,
+        tenant.estimatedMinutesMin,
+        tenant.estimatedMinutesMax
+      );
+
       const mapProduct = (p: (typeof categories)[number]['products'][number], station: KdsStation, categoryName: string) => ({
         id: p.id,
         categoryId: p.categoryId,
@@ -142,11 +148,7 @@ export async function catalogRoutes(app: FastifyInstance) {
         .filter((p) => p.isUpsell)
         .slice(0, 4);
 
-      const liveEta = await computeStoreDynamicEta(
-        tenant.id,
-        tenant.estimatedMinutesMin,
-        tenant.estimatedMinutesMax
-      );
+      const liveEta = await liveEtaPromise;
       const baseMid = Math.max(20, Math.round((tenant.estimatedMinutesMin + tenant.estimatedMinutesMax) / 2));
       const dynamicDeltaMin = Math.max(0, liveEta.estimatedMinutesMin - baseMid);
       const permMatrix = mergeRolePermissions(tenant.rolePermissionsJson);

@@ -7,8 +7,9 @@
 }
 
 body {
-  background-color: #09090b;
-  background-image: radial-gradient(ellipse 65% 40% at 50% -10%, rgba(234, 88, 12, 0.1), transparent 70%);
+  background-color: #0e0c0b;
+  background-image: radial-gradient(ellipse 65% 40% at 50% -10%, rgba(234, 94, 40, 0.16), transparent 70%);
+  color: #f8f4ee;
 }
 
 ::-webkit-scrollbar {
@@ -17,11 +18,11 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #09090b;
+  background: #0e0c0b;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: #2e2925;
   border-radius: 9999px;
 }
 

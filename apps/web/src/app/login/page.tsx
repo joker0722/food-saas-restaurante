@@ -4,7 +4,8 @@ import { staffHome, type Staff } from '@/lib/access';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Flame, Lock } from 'lucide-react';
+import { Lock } from 'lucide-react';
+import { MesaFlowLogo } from '@/components/MesaFlowLogo';
 import { apiFetch, setStoredAuth } from '@/lib/api';
 import { triggerCookieConsentIfNeeded } from '@/components/CookieConsentBanner';
 
@@ -42,9 +43,11 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-zinc-950 px-4 text-zinc-100">
       <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-8">
-        <div className="mb-6 flex items-center gap-2 text-orange-400">
-          <Flame className="h-6 w-6" />
-          <span className="text-lg font-black text-white">Food SaaS — Acesso da Equipe</span>
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <MesaFlowLogo size={42} showText subtitle="by WOW Systems" />
+          <span className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+            Acesso da Equipe
+          </span>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
